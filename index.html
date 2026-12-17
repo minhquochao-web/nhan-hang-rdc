@@ -56,11 +56,11 @@ video{width:100%;border-radius:12px;background:#000;max-height:340px}
 
 </div>
 
-<!-- QUET - Máy quét liên tục kiểu máy scan điện thoại -->
+<!-- QUET - V2: 2 nut Nhap lieu / Chinh sua, nhap 7 so cuoi -->
 <div id="quet" style="display:none">
 <style>
-#scanBox{position:relative;background:#000;border-radius:12px;overflow:hidden;min-height:240px}
-#reader{width:100%;min-height:240px;background:#000}
+#scanBox{position:relative;background:#000;border-radius:12px;overflow:hidden;min-height:220px}
+#reader{width:100%;min-height:220px;background:#000}
 #reader video{width:100%!important;height:auto!important;object-fit:cover}
 #scanOverlay{position:absolute;inset:0;pointer-events:none;display:flex;align-items:center;justify-content:center}
 #scanFrame{position:relative;width:82%;height:140px;border:2px solid #C0005C;border-radius:10px}
@@ -72,43 +72,85 @@ video{width:100%;border-radius:12px;background:#000;max-height:340px}
 #scanHint{position:absolute;bottom:10px;left:0;right:0;text-align:center;color:#fff;font-size:13px;font-weight:700;text-shadow:0 1px 4px #000}
 #lastScan{transition:background .3s}
 #lastScan.flash{background:#d9f7e0!important;border-color:#0a8a4a!important}
+.progressWrap{height:12px;background:#f0dbe4;border-radius:999px;overflow:hidden;margin-top:10px}
+#scanProgressBar{height:100%;width:0;background:#C0005C;transition:width .3s}
+.modeCard{width:100%;text-align:left;border-radius:18px;padding:20px;margin-top:12px;cursor:pointer;font-family:inherit}
+.modeCard.input{background:#C0005C;color:#fff;border:0}
+.modeCard.edit{background:#fff;color:#222;border:3px solid #d35400}
+.modeTitle{font-size:28px;font-weight:900;letter-spacing:.5px}
+.modeSub{font-size:14px;margin-top:6px;line-height:1.5}
+.seg{display:flex;background:#eee;border-radius:14px;padding:5px;gap:5px;margin-top:10px}
+.seg button{flex:1;border:0;background:transparent;padding:13px 6px;border-radius:10px;font-weight:900;font-size:16px;cursor:pointer;font-family:inherit}
+.seg button.activeInput{background:#C0005C;color:#fff}
+.seg button.activeEdit{background:#d35400;color:#fff}
+.methodRow{display:flex;gap:8px;margin-top:10px}
+.methodBtn{flex:1;border:2px solid #ddd;background:#fff;border-radius:999px;padding:11px 4px;font-weight:800;cursor:pointer;font-family:inherit;font-size:14px}
+.methodBtn.active{background:#222;color:#fff;border-color:#222}
+.excessBadge{background:#c00;color:#fff;border-radius:999px;padding:2px 9px;font-size:13px;font-weight:900;white-space:nowrap}
+.linkBtn{background:none;border:0;color:#888;font-weight:700;cursor:pointer;padding:8px 0;font-family:inherit}
 </style>
-<div class="card"><div class="kpi"><div><b id="kpiExpected">0</b><span>Phải nhận (SUM QTY)</span></div><div><b id="kpiScanned">0</b><span>Đã quét</span></div><div><b id="kpiMissing">0</b><span>Còn thiếu</span></div></div>
-<p id="scanMsg" class="small">Bấm <b>Bật máy quét liên tục</b> rồi đưa camera qua từng tem. App tự đọc, kêu <b>bíp</b>, tự cộng — không cần bấm OK.</p>
-<div class="card" style="background:#fff3cd;border-color:#ffcc00;margin:0"><b>⚠ Bro đang mở qua content://media nên máy quét liên tục bị Chrome chặn.</b> Đây là chặn của trình duyệt, không phải lỗi app. Muốn quét như máy scan thật (lia qua là tự quét): lấy link <b>https</b> trong 30 giây — mở <b>app.netlify.com/drop</b> trên máy tính → kéo file HTML này vào → copy link https nó cho → gửi link qua Zalo cho team → mở link đó trên điện thoại là quét liên tục được. Chỉ cần cấp quyền Camera 1 lần đầu.<br><span class="small">Trong lúc chưa có link https, dùng chế độ <b>Quét nhanh bằng Camera máy</b> bên dưới — vẫn 1 chạm / 1 tem, không cần nhập tay.</span></div>
-<div id="scanBox">
+<div class="card">
+<div class="kpi"><div><b id="kpiExpected">0</b><span>Phải nhận (SUM QTY)</span></div><div><b id="kpiScanned">0</b><span>Đã quét</span></div><div><b id="kpiMissing">0</b><span>Còn thiếu</span></div></div>
+<div class="progressWrap"><div id="scanProgressBar"></div></div>
+<p class="small" style="margin:6px 0 0"><span id="scanProgressText">Đã quét 0 / 0</span> <span style="background:#C0005C;color:#fff;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700">BẢN V2 17/12 · NHẬP 7 SỐ CUỐI</span></p>
+<div id="lastScan" class="card" style="margin-top:10px;background:#f8f8f8">Chưa quét mã nào.</div>
+<p id="scanMsg" class="small">Chọn Nhập liệu để quét tem, hoặc Chỉnh sửa để trừ mã trùng.</p>
+
+<div id="scanHome">
+<p style="margin:14px 0 0"><b>Chọn việc cần làm</b></p>
+<button class="modeCard input" onclick="setScanMode('input')"><div class="modeTitle">▶ NHẬP LIỆU</div><div class="modeSub">Quét liên tục · Chụp 1 chạm · Nhập tay 7 số cuối<br>Dùng khi đang nhận hàng, quét tem vào.</div></button>
+<button class="modeCard edit" onclick="setScanMode('edit')"><div class="modeTitle">✎ CHỈNH SỬA <span id="homeExcessBadge" class="excessBadge" style="display:none"></span></div><div class="modeSub">Trừ mã trùng · Sửa mã Thừa<br>Dùng khi quét trùng hoặc phát hiện thừa.</div></button>
+</div>
+
+<div id="scanWork" style="display:none">
+<div class="seg"><button id="segInput" onclick="setScanMode('input')">NHẬP LIỆU</button><button id="segEdit" onclick="setScanMode('edit')">CHỈNH SỬA <span id="segExcessBadge" class="excessBadge" style="display:none"></span></button></div>
+<button class="linkBtn" onclick="setScanMode('home')">← Màn 2 nút chính</button>
+
+<div id="inputPanel">
+<div class="methodRow"><button id="methodBtnContinuous" class="methodBtn" onclick="setInputMethod('continuous')">Quét liên tục</button><button id="methodBtnPhoto" class="methodBtn" onclick="setInputMethod('photo')">Chụp 1 chạm</button><button id="methodBtnManual" class="methodBtn" onclick="setInputMethod('manual')">Nhập tay</button></div>
+
+<div id="methodContinuousPanel">
+<div id="scanBox" style="margin-top:10px">
 <div id="reader"></div>
 <video id="cam" playsinline muted style="display:none;width:100%"></video>
-<div id="scanOverlay"><div id="scanFrame"><div id="scanLaser"></div></div><div id="scanHint">Đưa tem vào khung — giữ 1 giây</div></div>
+<div id="scanOverlay"><div id="scanFrame"><div id="scanLaser"></div></div><div id="scanHint">Đưa tem vào khung, giữ 1 giây</div></div>
 </div>
-<div id="lastScan" class="card" style="margin-top:10px;background:#f8f8f8">Chưa quét mã nào — đưa camera qua tem.</div>
-<button id="undoBtn" class="btn" style="margin-top:8px;background:#d35400;font-size:18px;padding:16px" onclick="undoLastScan()">↩ TRỪ 1 LẦN VỪA QUÉT — QUÉT TRÙNG</button>
-<div class="card" style="background:#fff3cd;border-color:#ffcc00;margin-top:10px"><b>Xóa quét trùng, bấm là trừ ngay, nhìn hộp xanh ở trên sẽ đổi số:</b> <span style="background:#C0005C;color:#fff;padding:2px 8px;border-radius:999px;font-size:12px">BẢN MỚI 17/12</span>
-<div id="recentScans" style="margin-top:8px"></div>
-<p class="small" style="margin:8px 0 0">Mã trùng không nằm trong danh sách trên thì gõ 6 số cuối vào ô dưới rồi bấm Trừ 1. Đang gõ thì máy quét tự tạm dừng, không cộng thêm.</p>
-<div class="flex" style="margin-top:8px"><input id="fix6" placeholder="Gõ 6 số cuối" maxlength="20" inputmode="numeric" pattern="[0-9]*" autocomplete="off" style="font-size:20px;text-align:center;padding:14px" onfocus="scanPaused=true" onblur="setTimeout(()=>{scanPaused=false},800)"><button class="btn" style="background:#d35400;font-size:18px" onclick="fixBy6()">− Trừ 1</button></div>
-<div class="flex" style="margin-top:8px"><button class="btn2" onclick="fixBy6Mode('zero')">Về 0 (quét nhầm mã)</button><button class="btn2" onclick="fixBy6Mode('toQty')">Đặt = QTY (bỏ Thừa)</button></div>
-<p class="small" style="margin:6px 0 0">VD trong video: mã QTY 2 quét thành 4/2 Thừa 2 → bấm Trừ 1 hai lần là về 2/2 Đủ. Hộp xanh sẽ hiện 4/2 → 3/2 → 2/2.</p></div>
 <p id="scanStatus" class="small">Máy quét: <b>Đang tắt</b></p>
-<div class="flex" style="margin-top:8px"><button class="btn" onclick="startScanContinuous()">📷 Bật máy quét liên tục</button><button class="btn2" onclick="stopScanContinuous()">Tắt máy quét</button></div>
-<div class="card" style="background:#e8f7ff;border-color:#2a9df4;margin-top:10px"><b>✅ Bản này quét toàn màn hình — không cần khớp khung chính xác nữa.</b><br>
-<span id="scanOrientLabel">Chỉ cần để <b>toàn bộ mã vạch nằm trong màn hình camera</b>, cách <b>15-25cm</b>, giữ yên <b>1 giây</b>.</span><br>
-<button class="btn" style="margin-top:8px;background:#2a9df4" onclick="toggleScanOrientation()">🔄 Đổi hướng dẫn khung DỌC / NGANG (chỉ đổi khung hiển thị)</button>
-<p class="small" style="margin:6px 0 0">Bản cũ có 2 khung chồng nhau (khung trắng của thư viện + khung hồng của app) nên căn theo khung hồng là lệch, không đọc được. Bản này đã bỏ khung cắt đó, dùng cùng engine với nút chụp ảnh — chụp ảnh đọc được thì quét liên tục cũng đọc được. Tránh để mã bị cắt đầu/cuối, mờ, chói nilon.</p></div>
-<input type="file" id="photoInput" accept="image/*" capture="environment" style="display:none">
-<div class="card" style="background:#fff5f8;margin-top:10px"><b>Chế độ dùng ngay khi bị chặn quyền (content://media):</b><br>
-<label style="font-weight:400;display:block"><input type="checkbox" id="photoLoop" checked style="width:auto"> <b>Quét liên tục bằng chụp ảnh</b> — chụp xong 1 tem, tự mở camera cho tem tiếp theo</label>
-<button class="btn" style="margin-top:10px;background:#0a8a4a;font-size:18px;padding:16px" onclick="startPhotoScanContinuous()">📸 QUÉT TEM TIẾP THEO — 1 chạm / 1 tem</button>
-<button class="btn2" style="margin-top:8px;width:100%" onclick="stopPhotoScanContinuous()">Dừng quét bằng chụp ảnh</button>
-<p class="small">Cách dùng: Bấm nút xanh → Camera máy mở → chụp tem → app tự đọc + kêu bíp + tự mở camera cho tem tiếp theo. Không cần nhập tay, không cần bấm OK.</p></div>
-<button class="btn2" style="margin-top:10px;width:100%" onclick="document.getElementById('photoInput').click()">📸 Chụp 1 ảnh lẻ (không liên tục)</button>
-<p class="small">Nếu mở qua <b>content://media</b> mà Chrome chặn camera trực tiếp, dùng nút chụp ảnh này — nó mở app Camera của máy, không cần cấp quyền trình duyệt.</p>
-<canvas id="canvas" style="display:none"></canvas>
-<label style="margin-top:12px;display:block">Hoặc nhập tay 6 số cuối của mã thùng (sau 2 lần chụp lỗi)</label>
-<div class="flex"><input id="manual6" placeholder="VD: 957587" maxlength="6" inputmode="numeric"><button class="btn" onclick="manualScan()">Quét tay</button></div>
-<p class="small">Mã QTY 2 phải quét 2 lần mới đủ: 1/2 → 2/2 Đủ. Quét lần 3 tính là Thừa. Quét liên tục tự chống trùng 1,5 giây — đưa tem ra rồi đưa lại để quét thùng thứ 2.</p>
+<button id="scanToggleBtn" class="btn" style="font-size:18px;padding:16px" onclick="toggleScanContinuous()">▶ Bật quét</button>
+<p class="small" style="margin:6px 0 0"><span id="scanOrientLabel">Để toàn bộ mã vạch nằm trong màn hình camera, cách 15-25cm, giữ yên 1 giây.</span> <button class="linkBtn" onclick="toggleScanOrientation()">Đổi khung dọc / ngang</button></p>
 </div>
-<div class="card"><h3 style="margin:0 0 8px">Mã chưa đủ / Thừa</h3><div id="scanList"></div></div>
+
+<div id="methodPhotoPanel" style="display:none">
+<input type="checkbox" id="photoLoop" checked style="display:none">
+<button class="btn" style="margin-top:12px;background:#0a8a4a;font-size:18px;padding:18px" onclick="startPhotoScanContinuous()">📸 Chụp tem tiếp theo</button>
+<button class="btn2" style="margin-top:8px;width:100%" onclick="stopPhotoScanContinuous()">Dừng chụp 1 chạm</button>
+<button class="btn2" style="margin-top:8px;width:100%" onclick="document.getElementById('photoInput').click()">Chụp 1 ảnh lẻ</button>
+<p class="small">Bấm Chụp tem, camera máy mở, chụp xong app tự đọc, kêu bíp, tự mở camera cho tem tiếp theo. Dùng khi camera trực tiếp bị chặn.</p>
+</div>
+
+<div id="methodManualPanel" style="display:none">
+<label style="margin-top:12px;display:block">Nhập tay 7 số cuối của mã thùng</label>
+<div class="flex"><input id="manual6" placeholder="VD: 2958575" maxlength="7" inputmode="numeric" pattern="[0-9]*" autocomplete="off" style="font-size:22px;text-align:center;padding:14px;letter-spacing:2px"><button class="btn" onclick="manualScan()">Quét tay</button></div>
+<p class="small">VD mã CTN101720022958575 thì nhập <b>2958575</b>. Mã QTY 2 phải nhập 2 lần mới đủ: 1/2 → 2/2 Đủ, lần 3 tính là Thừa.</p>
+</div>
+
+<button id="undoBtn" class="btn undoBtn" style="margin-top:12px;background:#fff3e6;color:#d35400;border:2px solid #d35400;font-size:17px;padding:15px" onclick="undoLastScan()">↩ Trừ nhanh mã vừa quét</button>
+</div>
+
+<div id="editPanel" style="display:none">
+<div id="editWarning" class="card" style="background:#ffe9d6;border-color:#d35400;margin:10px 0 0">Chưa có mã Thừa.</div>
+<button id="undoBtn2" class="btn undoBtn" style="margin-top:10px;background:#d35400;font-size:17px;padding:15px" onclick="undoLastScan()">↩ Trừ mã vừa quét</button>
+<div id="recentScans" style="margin-top:12px"></div>
+<p class="small" style="margin:12px 0 0">Mã trùng không nằm trong danh sách trên thì gõ <b>7 số cuối</b> rồi bấm Trừ 1. VD mã CTN101720022958575 thì gõ <b>2958575</b>.</p>
+<div class="flex" style="margin-top:8px"><input id="fix6" placeholder="Gõ 7 số cuối" maxlength="20" inputmode="numeric" pattern="[0-9]*" autocomplete="off" style="font-size:22px;text-align:center;padding:14px;letter-spacing:2px" onfocus="scanPaused=true" onblur="setTimeout(()=>{scanPaused=false},800)"><button class="btn" style="background:#d35400;font-size:18px" onclick="fixBy6()">− Trừ 1</button></div>
+<div class="flex" style="margin-top:8px"><button class="btn2" onclick="fixBy6Mode('zero')">Về 0 (quét nhầm mã)</button><button class="btn2" onclick="fixBy6Mode('toQty')">Đặt = QTY (bỏ Thừa)</button></div>
+<h3 style="margin:18px 0 8px">Mã chưa đủ / Thừa</h3><div id="scanList"></div>
+</div>
+</div>
+
+<input type="file" id="photoInput" accept="image/*" capture="environment" style="display:none">
+<canvas id="canvas" style="display:none"></canvas>
+</div>
 </div>
 
 <!-- DOI CHIEU -->
@@ -216,6 +258,12 @@ function renderScan(){
   document.getElementById('kpiExpected').textContent=t.exp;
   document.getElementById('kpiScanned').textContent=t.sc;
   document.getElementById('kpiMissing').textContent=t.miss;
+  let pct=t.exp?Math.round(t.sc*100/t.exp):0;
+  let bar=document.getElementById('scanProgressBar'); if(bar) bar.style.width=pct+'%';
+  let ptxt=document.getElementById('scanProgressText'); if(ptxt) ptxt.textContent='Đã quét '+t.sc+' / '+t.exp+' ('+pct+'%)'+(t.ex?' · Thừa '+t.ex:'');
+  let excessCodes=cartons.filter(c=>c.scanned>c.qty).length;
+  ['homeExcessBadge','segExcessBadge'].forEach(id=>{let el=document.getElementById(id); if(el){el.style.display=excessCodes?'inline-block':'none'; el.textContent=excessCodes+' mã Thừa';}});
+  let ew=document.getElementById('editWarning'); if(ew) ew.innerHTML=excessCodes?('<b>⚠ '+excessCodes+' mã đang Thừa.</b> Sửa xong bấm NHẬP LIỆU ở trên để quét tiếp.'):'<b>Chưa có mã Thừa.</b> Sửa xong bấm NHẬP LIỆU ở trên để quét tiếp.';
   refreshUndoBtn();
   let recEl=document.getElementById('recentScans');
   if(recEl){
@@ -223,7 +271,7 @@ function renderScan(){
     for(let i=scanHistory.length-1;i>=0 && uniq.length<5;i--){ if(!seen.includes(scanHistory[i])){seen.push(scanHistory[i]); uniq.push(scanHistory[i]);} }
     // Nếu vừa tải lại trang (mất lịch sử) thì lấy các mã đang Thừa để sửa ngay
     if(!uniq.length) uniq=cartons.filter(c=>c.scanned>c.qty).slice(0,5).map(c=>c.ctn);
-    recEl.innerHTML=uniq.length?('<p class="small" style="margin:0 0 6px"><b>Vừa quét gần nhất — bấm Trừ 1 ngay tại mã bị trùng, khỏi gõ:</b></p>'+uniq.map(ctn=>{let c=cartons.find(x=>x.ctn===ctn); if(!c) return ''; return '<div class="flex" style="margin-top:6px;align-items:center"><span style="flex:2;font-weight:700">…'+ctn.slice(-6)+' — '+c.scanned+'/'+c.qty+' '+statusText(c)+'<br><span class="small">Dept '+c.dept+' Store '+c.store+'</span></span><button class="btn" style="flex:1;background:#d35400" onclick="adjustScan(\''+ctn+'\',\'minus\')">− Trừ 1</button></div>';}).join('')):'<p class="small" style="margin:0">Chưa quét mã nào.</p>';
+    recEl.innerHTML=uniq.length?('<p class="small" style="margin:0 0 6px"><b>Mã Thừa / vừa quét gần nhất, bấm Trừ 1 ngay tại mã bị trùng:</b></p>'+uniq.map(ctn=>{let c=cartons.find(x=>x.ctn===ctn); if(!c) return ''; return '<div class="flex" style="margin-top:6px;align-items:center"><span style="flex:2;font-weight:700">…'+ctn.slice(-7)+' — '+c.scanned+'/'+c.qty+' '+statusText(c)+'<br><span class="small">Dept '+c.dept+' Store '+c.store+'</span></span><button class="btn" style="flex:1;background:#d35400" onclick="adjustScan(\''+ctn+'\',\'minus\')">− Trừ 1</button></div>';}).join('')):'<p class="small" style="margin:0">Chưa quét mã nào.</p>';
   }
   try{if(document.getElementById('reconTable')) renderRecon();}catch(e){}
   try{if(document.getElementById('closeTable')) renderClose();}catch(e){}
@@ -237,7 +285,7 @@ function beepScan(){
 function doScan(code){
   code=String(code).trim().toUpperCase();
   let found=null;
-  if(code.length===6){let cand=cartons.filter(c=>c.ctn.endsWith(code));if(cand.length===1)found=cand[0];else if(cand.length>1){document.getElementById('scanMsg').textContent='Có '+cand.length+' mã cùng 6 số cuối, quét mã đầy đủ hoặc chọn trong danh sách: '+cand.map(c=>c.ctn).join(', ');return;}else{found=null;}}
+  if(code.length===7){let cand=cartons.filter(c=>c.ctn.endsWith(code));if(cand.length===1)found=cand[0];else if(cand.length>1){document.getElementById('scanMsg').textContent='Có '+cand.length+' mã cùng 7 số cuối, quét mã đầy đủ hoặc chọn trong danh sách: '+cand.map(c=>c.ctn).join(', ');return;}else{found=null;}}
   else{found=cartons.find(c=>c.ctn===code);}
   if(!found){document.getElementById('scanMsg').textContent='Mã '+code+' ngoài file — tính là Thừa.';return;}
   found.scanned+=1;
@@ -252,12 +300,14 @@ function doScan(code){
 }
 function statusText(c){return c.scanned<c.qty?('Thiếu '+(c.qty-c.scanned)):c.scanned===c.qty?'Đủ':'Thừa '+(c.scanned-c.qty);}
 function refreshUndoBtn(){
-  let b=document.getElementById('undoBtn'); if(!b) return;
-  if(!scanHistory.length){b.textContent='↩ TRỪ 1 LẦN VỪA QUÉT — QUÉT TRÙNG'; return;}
-  let ctn=scanHistory[scanHistory.length-1];
-  let c=cartons.find(x=>x.ctn===ctn);
-  if(c) b.textContent='↩ TRỪ MÃ VỪA QUÉT …'+ctn.slice(-6)+' ('+c.scanned+'/'+c.qty+' → '+(c.scanned-1)+'/'+c.qty+')';
-  else b.textContent='↩ TRỪ 1 LẦN VỪA QUÉT — QUÉT TRÙNG';
+  let btns=document.querySelectorAll('.undoBtn'); if(!btns.length) return;
+  let label='↩ Trừ mã vừa quét';
+  if(scanHistory.length){
+    let ctn=scanHistory[scanHistory.length-1];
+    let c=cartons.find(x=>x.ctn===ctn);
+    if(c) label='↩ Trừ mã vừa quét …'+ctn.slice(-7)+' ('+c.scanned+'/'+c.qty+' → '+(c.scanned-1)+'/'+c.qty+')';
+  }
+  btns.forEach(b=>{b.textContent=label;});
 }
 function showFixResult(c, before){
   let st=statusText(c);
@@ -294,7 +344,8 @@ function adjustScan(ctn, mode){
 }
 function findFixCarton(){
   let v=document.getElementById('fix6').value.trim().toUpperCase();
-  if(!v){alert('Gõ 6 số cuối vào ô trước, VD mã …958575 thì gõ 958575');return null;}
+  if(!v){alert('Gõ đúng 7 số cuối vào ô trước, VD mã …2958575 thì gõ 2958575');return null;}
+  if(v.length<7){alert('Nhập đúng 7 số cuối, VD mã CTN101720022958575 thì nhập 2958575');return null;}
   let exact=cartons.find(x=>x.ctn===v);
   if(exact) return exact;
   let cand=cartons.filter(x=>x.ctn.endsWith(v));
@@ -311,7 +362,58 @@ function fixBy6Mode(mode){
   let c=findFixCarton(); if(!c) return;
   adjustScan(c.ctn,mode);
 }
-function manualScan(){let v=document.getElementById('manual6').value.trim();if(v.length!==6){alert('Nhập đúng 6 số cuối');return;}doScan(v);document.getElementById('manual6').value='';}
+function manualScan(){let v=document.getElementById('manual6').value.trim();if(v.length!==7){alert('Nhập đúng 7 số cuối, VD mã CTN101720022958575 thì nhập 2958575');return;}doScan(v);document.getElementById('manual6').value='';}
+
+let scanMode='home', inputMethod='continuous';
+function setScanMode(mode){
+  scanMode=mode;
+  try{localStorage.setItem('rdc_scan_mode',mode);}catch(e){}
+  let home=document.getElementById('scanHome'), work=document.getElementById('scanWork');
+  let inp=document.getElementById('inputPanel'), edt=document.getElementById('editPanel');
+  if(home) home.style.display=(mode==='home')?'block':'none';
+  if(work) work.style.display=(mode==='home')?'none':'block';
+  if(inp) inp.style.display=(mode==='input')?'block':'none';
+  if(edt) edt.style.display=(mode==='edit')?'block':'none';
+  let si=document.getElementById('segInput'), se=document.getElementById('segEdit');
+  if(si) si.className=(mode==='input')?'activeInput':'';
+  if(se) se.className=(mode==='edit')?'activeEdit':'';
+  if(mode==='edit'){
+    // Dang sua thi dung camera, tranh dang sua ma camera cong them
+    try{if(typeof scanning!=='undefined' && scanning) stopScanContinuous();}catch(e){}
+    try{if(typeof photoScanning!=='undefined' && photoScanning) stopPhotoScanContinuous();}catch(e){}
+  }
+  renderScan();
+}
+function setInputMethod(method){
+  inputMethod=method;
+  try{localStorage.setItem('rdc_input_method',method);}catch(e){}
+  let panels={continuous:'methodContinuousPanel',photo:'methodPhotoPanel',manual:'methodManualPanel'};
+  let btns={continuous:'methodBtnContinuous',photo:'methodBtnPhoto',manual:'methodBtnManual'};
+  Object.keys(panels).forEach(k=>{
+    let p=document.getElementById(panels[k]); if(p) p.style.display=(k===method)?'block':'none';
+    let b=document.getElementById(btns[k]); if(b) b.className='methodBtn'+((k===method)?' active':'');
+  });
+  if(method!=='continuous'){try{if(typeof scanning!=='undefined' && scanning) stopScanContinuous();}catch(e){}}
+  if(method!=='photo'){try{if(typeof photoScanning!=='undefined' && photoScanning) stopPhotoScanContinuous();}catch(e){}}
+}
+function updateScanToggleBtn(){
+  let b=document.getElementById('scanToggleBtn'); if(!b) return;
+  let on=false; try{on=!!scanning;}catch(e){}
+  b.textContent=on?'■ Tắt quét (đang quét)':'▶ Bật quét';
+}
+function toggleScanContinuous(){
+  let on=false; try{on=!!scanning;}catch(e){}
+  if(on) stopScanContinuous(); else startScanContinuous();
+}
+function initScanMode(){
+  let m='home', meth='continuous';
+  try{m=localStorage.getItem('rdc_scan_mode')||'home'; meth=localStorage.getItem('rdc_input_method')||'continuous';}catch(e){}
+  if(!['home','input','edit'].includes(m)) m='home';
+  if(!['continuous','photo','manual'].includes(meth)) meth='continuous';
+  setInputMethod(meth);
+  setScanMode(m);
+  updateScanToggleBtn();
+}
 let stream=null;
 let html5Scanner=null, scanning=false, scanFallbackTimer=null, lastScanCode='', lastScanTime=0;
 let scanOrient='ngang';
@@ -358,7 +460,7 @@ async function startScanContinuous(){
       stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080},focusMode:'continuous'}});
       let video=document.getElementById('cam'); video.style.display='block'; video.srcObject=stream; await video.play();
       let readerEl=document.getElementById('reader'); if(readerEl) readerEl.style.display='none';
-      scanning=true;
+      scanning=true;updateScanToggleBtn();
       if(statusEl) statusEl.innerHTML='Máy quét: <b style="color:#0a8a4a">Đang quét liên tục — toàn màn hình (giống chụp ảnh)</b>';
       document.getElementById('scanMsg').textContent='Đang quét liên tục. Chỉ cần để toàn bộ mã vạch trong màn hình, cách 15-25cm, giữ yên 1 giây, nghe bíp là đã cộng. Không cần khớp khung chính xác.';
       let det=null;
@@ -387,7 +489,7 @@ async function startScanContinuous(){
       },180);
       return;
     }catch(err){
-      scanning=false;
+      scanning=false;updateScanToggleBtn();
       if(stream){stream.getTracks().forEach(tr=>tr.stop()); stream=null;}
       document.getElementById('scanMsg').textContent='Không mở được camera trực tiếp ('+(err&&err.message?err.message:'Permission denied')+'). Dùng nút Chụp ảnh bên dưới.';
       if(statusEl) statusEl.innerHTML='Máy quét: <b style="color:#d00">Bị chặn quyền — dùng Chụp ảnh / nhập tay</b>';
@@ -404,12 +506,12 @@ async function startScanContinuous(){
       await html5Scanner.start({facingMode:"environment"},{fps:20,qrbox:_qrbox,videoConstraints:{facingMode:"environment",width:{ideal:1920},height:{ideal:1080},focusMode:"continuous"},formatsToSupport:[Html5QrcodeSupportedFormats.CODE_128,Html5QrcodeSupportedFormats.CODE_39,Html5QrcodeSupportedFormats.EAN_13,Html5QrcodeSupportedFormats.EAN_8,Html5QrcodeSupportedFormats.UPC_A,Html5QrcodeSupportedFormats.UPC_E,Html5QrcodeSupportedFormats.QR_CODE]},
         (decoded)=>{onBarcodeDetected(decoded);},
         ()=>{});
-      scanning=true;
+      scanning=true;updateScanToggleBtn();
       if(statusEl) statusEl.innerHTML='Máy quét: <b style="color:#0a8a4a">Đang quét liên tục (chế độ dự phòng)</b>';
       document.getElementById('scanMsg').textContent='Đang quét liên tục (chế độ dự phòng). Để toàn bộ mã vạch gọn trong khung, cách 15-25cm, giữ yên 1 giây.';
       return;
     }catch(err){
-      scanning=false;
+      scanning=false;updateScanToggleBtn();
       try{if(html5Scanner) await html5Scanner.clear();}catch(e){}
       html5Scanner=null;
       document.getElementById('scanMsg').textContent='Không mở được camera trực tiếp. Dùng nút Chụp ảnh bên dưới.';
@@ -420,14 +522,14 @@ async function startScanContinuous(){
   document.getElementById('scanMsg').textContent='Máy này không hỗ trợ đọc mã liên tục, dùng Chụp ảnh hoặc nhập tay.';
 }
 async function stopScanContinuous(){
-  scanning=false;
+  scanning=false;updateScanToggleBtn();
   if(scanFallbackTimer){clearInterval(scanFallbackTimer);scanFallbackTimer=null;}
   if(html5Scanner){try{await html5Scanner.stop();await html5Scanner.clear();}catch(e){} html5Scanner=null;}
   if(stream){stream.getTracks().forEach(tr=>tr.stop());stream=null;}
   let video=document.getElementById('cam'); if(video){video.srcObject=null; video.style.display='none';}
   let readerEl=document.getElementById('reader'); if(readerEl) readerEl.style.display='block';
   let statusEl=document.getElementById('scanStatus'); if(statusEl) statusEl.innerHTML='Máy quét: <b>Đang tắt</b>';
-  document.getElementById('scanMsg').textContent='Đã tắt máy quét.';
+  document.getElementById('scanMsg').textContent='Đã tắt máy quét. Bấm Bật quét để quét tiếp, hoặc bấm CHỈNH SỬA để sửa mã trùng.';
 }
 let photoScanning=false;
 function startPhotoScanContinuous(){
@@ -460,7 +562,7 @@ document.getElementById('photoInput').addEventListener('change', async (ev)=>{
   }catch(e){}
   ev.target.value='';
   if(decoded){ onBarcodeDetected(decoded); reopenPhotoIfLooping(); return; }
-  document.getElementById('scanMsg').textContent='Không đọc được mã từ ảnh này, nhập tay 6 số cuối bên dưới (VD: 957587).';
+  document.getElementById('scanMsg').textContent='Không đọc được mã từ ảnh này, nhập tay 7 số cuối ở mục Nhập tay (VD: 2958575).';
   reopenPhotoIfLooping();
 });
 function renderRecon(){
@@ -656,4 +758,5 @@ function exportCSV(){
 }
 // Load saved
 try{let saved=JSON.parse(localStorage.getItem('rdc_v11')||'[]');if(saved.length){cartons=saved;renderScan();}}catch(e){}
+try{initScanMode();}catch(e){}
 </script></body></html>
