@@ -82,12 +82,13 @@ video{width:100%;border-radius:12px;background:#000;max-height:340px}
 <div id="scanOverlay"><div id="scanFrame"><div id="scanLaser"></div></div><div id="scanHint">Đưa tem vào khung — giữ 1 giây</div></div>
 </div>
 <div id="lastScan" class="card" style="margin-top:10px;background:#f8f8f8">Chưa quét mã nào — đưa camera qua tem.</div>
-<button class="btn" style="margin-top:8px;background:#d35400" onclick="undoLastScan()">↩ TRỪ 1 LẦN VỪA QUÉT — QUÉT TRÙNG</button>
-<p class="small">Bấm ngay khi vừa lỡ quét trùng 1 kiện. Nó chỉ trừ đúng mã vừa quét, không trừ mã khác.</p>
-<div class="card" style="background:#fff3cd;border-color:#ffcc00;margin-top:10px"><b>Sửa khi phát hiện trùng muộn (không phải vừa quét):</b><br>
-<span class="small">Nhập 6 số cuối của mã bị trùng rồi bấm <b>Trừ 1</b>. VD: mã QTY 1 mà quét 2 lần → Thừa 1 → bấm Trừ 1 là về Đủ. Mã QTY 2 mà lỡ quét cùng 1 thùng 2 lần → đang hiện 2/2 Đủ nhưng thực tế mới có 1 thùng → bấm Trừ 1 là về 1/2 Thiếu, rồi quét thùng thứ 2 thật.</span>
-<div class="flex" style="margin-top:8px"><input id="fix6" placeholder="VD: 957587" maxlength="20" inputmode="text"><button class="btn" style="background:#d35400" onclick="fixBy6()">− Trừ 1</button></div>
-<div class="flex" style="margin-top:8px"><button class="btn2" onclick="(()=>{let v=document.getElementById('fix6').value.trim().toUpperCase();let c=cartons.find(x=>x.ctn===v)||cartons.find(x=>x.ctn.endsWith(v));if(c) adjustScan(c.ctn,'zero');else alert('Nhập mã trước');})()">Về 0 (quét nhầm mã)</button><button class="btn2" onclick="(()=>{let v=document.getElementById('fix6').value.trim().toUpperCase();let c=cartons.find(x=>x.ctn===v)||cartons.find(x=>x.ctn.endsWith(v));if(c) adjustScan(c.ctn,'toQty');else alert('Nhập mã trước');})()">Đặt = QTY (bỏ phần Thừa)</button></div></div>
+<button id="undoBtn" class="btn" style="margin-top:8px;background:#d35400;font-size:18px;padding:16px" onclick="undoLastScan()">↩ TRỪ 1 LẦN VỪA QUÉT — QUÉT TRÙNG</button>
+<div class="card" style="background:#fff3cd;border-color:#ffcc00;margin-top:10px"><b>Xóa quét trùng, bấm là trừ ngay, nhìn hộp xanh ở trên sẽ đổi số:</b> <span style="background:#C0005C;color:#fff;padding:2px 8px;border-radius:999px;font-size:12px">BẢN MỚI 17/12</span>
+<div id="recentScans" style="margin-top:8px"></div>
+<p class="small" style="margin:8px 0 0">Mã trùng không nằm trong danh sách trên thì gõ 6 số cuối vào ô dưới rồi bấm Trừ 1. Đang gõ thì máy quét tự tạm dừng, không cộng thêm.</p>
+<div class="flex" style="margin-top:8px"><input id="fix6" placeholder="Gõ 6 số cuối" maxlength="20" inputmode="numeric" pattern="[0-9]*" autocomplete="off" style="font-size:20px;text-align:center;padding:14px" onfocus="scanPaused=true" onblur="setTimeout(()=>{scanPaused=false},800)"><button class="btn" style="background:#d35400;font-size:18px" onclick="fixBy6()">− Trừ 1</button></div>
+<div class="flex" style="margin-top:8px"><button class="btn2" onclick="fixBy6Mode('zero')">Về 0 (quét nhầm mã)</button><button class="btn2" onclick="fixBy6Mode('toQty')">Đặt = QTY (bỏ Thừa)</button></div>
+<p class="small" style="margin:6px 0 0">VD trong video: mã QTY 2 quét thành 4/2 Thừa 2 → bấm Trừ 1 hai lần là về 2/2 Đủ. Hộp xanh sẽ hiện 4/2 → 3/2 → 2/2.</p></div>
 <p id="scanStatus" class="small">Máy quét: <b>Đang tắt</b></p>
 <div class="flex" style="margin-top:8px"><button class="btn" onclick="startScanContinuous()">📷 Bật máy quét liên tục</button><button class="btn2" onclick="stopScanContinuous()">Tắt máy quét</button></div>
 <div class="card" style="background:#e8f7ff;border-color:#2a9df4;margin-top:10px"><b>✅ Bản này quét toàn màn hình — không cần khớp khung chính xác nữa.</b><br>
@@ -148,6 +149,7 @@ video{width:100%;border-radius:12px;background:#000;max-height:340px}
 <script>
 let cartons=[]; // {ctn,dept,store,qty,pcs,scanned}
 let scanHistory=[]; // lưu thứ tự các mã vừa quét để Trừ khi quét trùng
+let blockedCode='', blockedUntil=0, scanPaused=false; // sau khi Trừ, chặn mã đó 3 giây để camera không cộng lại; đang gõ sửa thì tạm dừng quét
 let seenPCS=new Set();
 function show(id,btn){document.querySelectorAll('.wrap > div').forEach(d=>d.style.display='none');document.getElementById(id).style.display='block';document.querySelectorAll('.tabs button').forEach(b=>b.classList.remove('active'));btn.classList.add('active');if(id==='doichieu')renderRecon();if(id==='bangiao')renderHandover();if(id==='chot')renderClose();if(id==='quet')renderScan();}
 function storeOf(ctn){let m=ctn.match(/^(?:CTN|TT|CR)(\d{4})/);return m?m[1]:'';}
@@ -214,6 +216,17 @@ function renderScan(){
   document.getElementById('kpiExpected').textContent=t.exp;
   document.getElementById('kpiScanned').textContent=t.sc;
   document.getElementById('kpiMissing').textContent=t.miss;
+  refreshUndoBtn();
+  let recEl=document.getElementById('recentScans');
+  if(recEl){
+    let seen=[], uniq=[];
+    for(let i=scanHistory.length-1;i>=0 && uniq.length<5;i--){ if(!seen.includes(scanHistory[i])){seen.push(scanHistory[i]); uniq.push(scanHistory[i]);} }
+    // Nếu vừa tải lại trang (mất lịch sử) thì lấy các mã đang Thừa để sửa ngay
+    if(!uniq.length) uniq=cartons.filter(c=>c.scanned>c.qty).slice(0,5).map(c=>c.ctn);
+    recEl.innerHTML=uniq.length?('<p class="small" style="margin:0 0 6px"><b>Vừa quét gần nhất — bấm Trừ 1 ngay tại mã bị trùng, khỏi gõ:</b></p>'+uniq.map(ctn=>{let c=cartons.find(x=>x.ctn===ctn); if(!c) return ''; return '<div class="flex" style="margin-top:6px;align-items:center"><span style="flex:2;font-weight:700">…'+ctn.slice(-6)+' — '+c.scanned+'/'+c.qty+' '+statusText(c)+'<br><span class="small">Dept '+c.dept+' Store '+c.store+'</span></span><button class="btn" style="flex:1;background:#d35400" onclick="adjustScan(\''+ctn+'\',\'minus\')">− Trừ 1</button></div>';}).join('')):'<p class="small" style="margin:0">Chưa quét mã nào.</p>';
+  }
+  try{if(document.getElementById('reconTable')) renderRecon();}catch(e){}
+  try{if(document.getElementById('closeTable')) renderClose();}catch(e){}
   let list=cartons.filter(c=>c.scanned<c.qty||c.scanned>c.qty).slice(0,100);
   document.getElementById('scanList').innerHTML=list.length?'<table><tr><th>Mã</th><th>Dept</th><th>QTY</th><th>Đã quét</th><th>Trạng thái</th><th>Sửa</th></tr>'+list.map(c=>'<tr><td>'+c.ctn+'</td><td>'+c.dept+'</td><td>'+c.qty+'</td><td>'+c.scanned+'</td><td>'+(c.scanned<c.qty?'<span class="badge warn">Thiếu '+(c.qty-c.scanned)+'</span>':'<span class="badge bad">Thừa '+(c.scanned-c.qty)+'</span>')+'</td><td><button class="btn2" style="padding:6px 10px" onclick="adjustScan(\''+c.ctn+'\',\'minus\')">− Trừ 1</button></td></tr>').join('')+'</table>':'<p class="small">Tất cả mã đã đủ QTY.</p>';
 }
@@ -233,44 +246,70 @@ function doScan(code){
   let st=found.scanned<found.qty?('Thiếu '+(found.qty-found.scanned)):found.scanned===found.qty?'Đủ':'Thừa '+(found.scanned-found.qty);
   document.getElementById('scanMsg').textContent='Đã quét '+found.ctn+' — '+found.scanned+'/'+found.qty+' — '+st;
   let lastEl=document.getElementById('lastScan');
-  if(lastEl){lastEl.innerHTML='✅ <b>Vừa quét: '+found.ctn+'</b><br>Đã quét <b>'+found.scanned+'/'+found.qty+'</b> — '+st+' — Dept '+found.dept+' — Store '+found.store + (found.scanned<found.qty?'<br><span style="color:#d00">Mã này còn thiếu '+(found.qty-found.scanned)+' thùng — đưa lại tem để quét tiếp.</span>':'<br>Đủ rồi, đưa tem tiếp theo.');lastEl.classList.remove('flash');void lastEl.offsetWidth;lastEl.classList.add('flash');}
+  if(lastEl){lastEl.style.background='#d9f7e0';lastEl.innerHTML='✅ <b>Vừa quét: '+found.ctn+'</b><br>Đã quét <b>'+found.scanned+'/'+found.qty+'</b> — '+st+' — Dept '+found.dept+' — Store '+found.store + (found.scanned<found.qty?'<br><span style="color:#d00">Mã này còn thiếu '+(found.qty-found.scanned)+' thùng — đưa lại tem để quét tiếp.</span>':'<br>Đủ rồi, đưa tem tiếp theo.');lastEl.classList.remove('flash');void lastEl.offsetWidth;lastEl.classList.add('flash');}
   beepScan();
   renderScan();
+}
+function statusText(c){return c.scanned<c.qty?('Thiếu '+(c.qty-c.scanned)):c.scanned===c.qty?'Đủ':'Thừa '+(c.scanned-c.qty);}
+function refreshUndoBtn(){
+  let b=document.getElementById('undoBtn'); if(!b) return;
+  if(!scanHistory.length){b.textContent='↩ TRỪ 1 LẦN VỪA QUÉT — QUÉT TRÙNG'; return;}
+  let ctn=scanHistory[scanHistory.length-1];
+  let c=cartons.find(x=>x.ctn===ctn);
+  if(c) b.textContent='↩ TRỪ MÃ VỪA QUÉT …'+ctn.slice(-6)+' ('+c.scanned+'/'+c.qty+' → '+(c.scanned-1)+'/'+c.qty+')';
+  else b.textContent='↩ TRỪ 1 LẦN VỪA QUÉT — QUÉT TRÙNG';
+}
+function showFixResult(c, before){
+  let st=statusText(c);
+  document.getElementById('scanMsg').textContent='Đã sửa '+c.ctn+' — '+before+'/'+c.qty+' → '+c.scanned+'/'+c.qty+' — '+st;
+  let lastEl=document.getElementById('lastScan');
+  if(lastEl){lastEl.innerHTML='↩ <b>Đã trừ: '+c.ctn+'</b><br><b>'+before+'/'+c.qty+' → '+c.scanned+'/'+c.qty+'</b> — '+st+' — Dept '+c.dept+' — Store '+c.store+(c.scanned>c.qty?'<br><span style="color:#d00">Vẫn còn Thừa '+(c.scanned-c.qty)+' — bấm Trừ 1 nữa nếu vẫn trùng.</span>':c.scanned<c.qty?'<br><span style="color:#d00">Còn thiếu '+(c.qty-c.scanned)+' thùng.</span>':'<br>Đủ rồi, đưa tem tiếp theo.');lastEl.style.background='#ffe9d6';lastEl.classList.remove('flash');void lastEl.offsetWidth;lastEl.classList.add('flash');}
+  try{if(navigator.vibrate) navigator.vibrate([60,40,60]);}catch(e){}
 }
 function undoLastScan(){
   if(!scanHistory.length){document.getElementById('scanMsg').textContent='Chưa có lần quét nào để trừ.';return;}
   let ctn=scanHistory.pop();
   let c=cartons.find(x=>x.ctn===ctn);
-  if(!c){document.getElementById('scanMsg').textContent='Không tìm thấy mã vừa quét.';return;}
+  if(!c){document.getElementById('scanMsg').textContent='Không tìm thấy mã vừa quét.';refreshUndoBtn();return;}
+  let before=c.scanned;
   c.scanned=Math.max(0,c.scanned-1);
+  blockedCode=ctn; blockedUntil=Date.now()+3000; lastScanCode=ctn; lastScanTime=Date.now();
   localStorage.setItem('rdc_v11',JSON.stringify(cartons));
-  let st=c.scanned<c.qty?('Thiếu '+(c.qty-c.scanned)):c.scanned===c.qty?'Đủ':'Thừa '+(c.scanned-c.qty);
-  document.getElementById('scanMsg').textContent='Đã trừ 1 lần quét trùng: '+ctn+' — còn '+c.scanned+'/'+c.qty+' — '+st;
-  let lastEl=document.getElementById('lastScan');
-  if(lastEl) lastEl.innerHTML='↩ <b>Đã trừ: '+ctn+'</b><br>Còn <b>'+c.scanned+'/'+c.qty+'</b> — '+st+' — Dept '+c.dept+' — Store '+c.store;
+  showFixResult(c,before);
   renderScan();
 }
 function adjustScan(ctn, mode){
   let c=cartons.find(x=>x.ctn===ctn);
   if(!c) return;
+  let before=c.scanned;
   if(mode==='minus') c.scanned=Math.max(0,c.scanned-1);
   if(mode==='zero') c.scanned=0;
   if(mode==='toQty') c.scanned=c.qty;
-  // Nếu trừ thì cũng bỏ 1 lần khỏi lịch sử nếu có
-  if(mode==='minus'){ let i=scanHistory.lastIndexOf(ctn); if(i>=0) scanHistory.splice(i,1); }
+  if(mode==='minus'||mode==='zero'){ let i=scanHistory.lastIndexOf(ctn); if(i>=0) scanHistory.splice(i,1); }
+  if(mode==='zero'){ scanHistory=scanHistory.filter(x=>x!==ctn); }
+  blockedCode=ctn; blockedUntil=Date.now()+3000; lastScanCode=ctn; lastScanTime=Date.now();
   localStorage.setItem('rdc_v11',JSON.stringify(cartons));
-  let st=c.scanned<c.qty?('Thiếu '+(c.qty-c.scanned)):c.scanned===c.qty?'Đủ':'Thừa '+(c.scanned-c.qty);
-  document.getElementById('scanMsg').textContent='Đã sửa '+ctn+' — còn '+c.scanned+'/'+c.qty+' — '+st;
+  showFixResult(c,before);
   renderScan();
 }
-function fixBy6(){
+function findFixCarton(){
   let v=document.getElementById('fix6').value.trim().toUpperCase();
-  if(!v){alert('Nhập 6 số cuối hoặc mã đầy đủ');return;}
-  let c = cartons.find(x=>x.ctn===v) || cartons.find(x=>x.ctn.endsWith(v));
-  if(!c){alert('Không tìm thấy mã '+v+' trong file đã nạp');return;}
-  // Mặc định khi phát hiện quét trùng: trừ 1
+  if(!v){alert('Gõ 6 số cuối vào ô trước, VD mã …958575 thì gõ 958575');return null;}
+  let exact=cartons.find(x=>x.ctn===v);
+  if(exact) return exact;
+  let cand=cartons.filter(x=>x.ctn.endsWith(v));
+  if(cand.length===1) return cand[0];
+  if(cand.length>1){alert('Có '+cand.length+' mã cùng '+v+', gõ mã đầy đủ:\n'+cand.map(x=>x.ctn+' Dept '+x.dept+' Store '+x.store).join('\n'));return null;}
+  alert('Không tìm thấy mã '+v+' trong file đã nạp');return null;
+}
+function fixBy6(){
+  let c=findFixCarton(); if(!c) return;
   adjustScan(c.ctn,'minus');
-  document.getElementById('fix6').value='';
+  // KHÔNG xóa ô nhập, để bro bấm Trừ 1 tiếp lần nữa (VD 4/2 → 3/2 → 2/2) mà không phải gõ lại
+}
+function fixBy6Mode(mode){
+  let c=findFixCarton(); if(!c) return;
+  adjustScan(c.ctn,mode);
 }
 function manualScan(){let v=document.getElementById('manual6').value.trim();if(v.length!==6){alert('Nhập đúng 6 số cuối');return;}doScan(v);document.getElementById('manual6').value='';}
 let stream=null;
@@ -296,7 +335,9 @@ async function ensureHtml5Qrcode(){
 }
 function onBarcodeDetected(code){
   code=String(code||'').trim().toUpperCase(); if(!code) return;
+  if(scanPaused) return;
   let now=Date.now();
+  if(code===blockedCode && now<blockedUntil) return;
   // Chống trùng: cùng 1 mã trong 1,5s chỉ tính 1 lần (do camera đọc liên tục). Khác mã thì quét ngay.
   if(code===lastScanCode && now-lastScanTime<1500) return;
   lastScanCode=code; lastScanTime=now;
