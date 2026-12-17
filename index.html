@@ -156,23 +156,133 @@ video{width:100%;border-radius:12px;background:#000;max-height:340px}
 <!-- DOI CHIEU -->
 <div id="doichieu" style="display:none"><div class="card"><h3 style="margin:0 0 8px">Đối chiếu theo Store + Dept (theo QTY)</h3><div id="reconTable"></div><button class="btn" onclick="exportCSV()">Tải CSV đối chiếu</button></div></div>
 
-<!-- BAN GIAO - Đúng kiểu V10, chạy theo QTY (sáng giờ) -->
+<!-- BAN GIAO - Gon 4 buoc: Chon Dept, Tick kien, Ky nhan, Tong hop -->
 <div id="bangiao" style="display:none">
-<div class="card"><h3 style="margin:0 0 8px">Bàn giao ngành hàng</h3>
-<div class="card" style="background:#fff3cd;border-color:#ffcc00;padding:10px;margin:8px 0">⚠ <b>Dept có 2 Store khác nhau: Store 1017, Store 5881.</b> App đã tách riêng từng Store. Bạn đang ở Store nào thì chỉ tick kiện của Store đó, không tick nhầm Store kia.</div>
-<p class="small">Đã tách riêng theo <b>Store + Dept</b>. Cùng mã Dept nhưng khác Store (ví dụ Store 1017 và Store 5881) sẽ hiện thành 2 dòng riêng, không gộp chung, tick nhận nhầm / bàn giao nhầm. Chọn đúng Store - Dept, tick kiện đã quét đủ, nhập Nhân viên nhận, bấm Xác nhận bàn giao.</p>
-<label>Chọn Store - Dept (đã tách riêng theo Store)</label>
-<select id="handoverDeptSelect" onchange="onHandoverDeptChange()"></select>
-<label>Tên người nhận ngành hàng - Mã Sap</label>
-<input id="handoverStaff" placeholder="VD: Nhân viên ngành hàng - Mã Sap">
-<p id="handoverNow" class="small" style="font-weight:700"></p>
+<style>
+#handoverMainCard{padding:12px}
+.stepNav{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;position:sticky;top:58px;z-index:5;background:#fff;padding:6px 0}
+.stepBtn{border:1px solid #f0c2d4;background:#fff;color:#555;border-radius:12px;padding:10px 2px;font-weight:900;font-family:inherit;font-size:14px;cursor:pointer}
+.stepBtn.active{background:#C0005C;color:#fff;border-color:#C0005C}
+.stepBadge{display:inline-block;min-width:20px;background:#ffe0ec;color:#C0005C;border-radius:999px;padding:1px 6px;font-size:12px;margin-left:2px}
+.stepBtn.active .stepBadge{background:#fff;color:#C0005C}
+.handoverPanel{margin-top:8px}
+.handoverKpi{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}
+.handoverKpi div{background:#fff5f8;border:1px solid #f0c2d4;border-radius:10px;padding:7px 2px;text-align:center}
+.handoverKpi b{font-size:19px;color:#C0005C;display:block}
+.handoverKpi span{font-size:11px;color:#666}
+.filterRow{display:flex;gap:7px;overflow-x:auto;padding:4px 0 8px}
+.filterBtn{border:1px solid #C0005C;background:#fff;color:#C0005C;padding:8px 12px;border-radius:999px;white-space:nowrap;cursor:pointer;font-weight:800;font-family:inherit;font-size:14px}
+.filterBtn.active{background:#C0005C;color:#fff}
+.lineTitle{margin:14px 0 2px;font-size:17px;font-weight:900;color:#C0005C}
+.divisionHead{display:flex;align-items:center;gap:8px;margin:10px 0 6px;flex-wrap:wrap}
+.divisionHead b{font-size:15px}
+.divisionHead .small{flex:1}
+.miniBtn{border:1px solid #C0005C;background:#fff;color:#C0005C;border-radius:999px;padding:7px 11px;font-weight:800;cursor:pointer;font-family:inherit}
+.deptGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:8px}
+.deptCard{display:block;border:2px solid #eee;background:#fff;border-radius:12px;padding:10px;cursor:pointer}
+.deptCard.selected{border-color:#C0005C;background:#fff0f6;box-shadow:0 2px 10px rgba(192,0,92,.15)}
+.deptCard input{width:auto;margin:0 5px 0 0;transform:scale(1.3);vertical-align:middle}
+.deptCode{font-size:20px;font-weight:900}
+.storeBadge{background:#ffe0ec;color:#C0005C;border-radius:999px;padding:3px 8px;font-size:11px;font-weight:900;float:right}
+.storeBadge.gb{background:#222;color:#fff}
+.deptMeta{font-size:12.5px;color:#555;line-height:1.45;margin-top:4px}
+.selectedBar{position:sticky;bottom:10px;z-index:6;background:#222;color:#fff;border-radius:14px;padding:10px 12px;margin:12px 0 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;box-shadow:0 4px 14px rgba(0,0,0,.22)}
+.selectedBar b{font-size:15px}
+.selectedBar .grow{flex:1;min-width:150px}
+.selectedBar button{background:#0a8a4a;color:#fff;border:0;border-radius:10px;padding:11px 14px;font-weight:900;cursor:pointer;font-family:inherit}
+.selectedBar button.signBtn{background:#fff;color:#222}
+.selectedBar button.backBtn{background:#444;color:#fff}
+.deptSection{border:1px solid #f0c2d4;border-radius:12px;padding:10px;margin-top:10px}
+.deptSection h4{margin:0 0 3px;font-size:16px}
+.cartonRow{display:grid;grid-template-columns:36px 1fr auto;gap:8px;align-items:center;padding:9px 6px;border-top:1px solid #f3e2ea}
+.cartonRow input{width:auto;margin:0;transform:scale(1.45)}
+.cartonCode{font-size:15px;font-weight:800;word-break:break-all}
+.batchSummary{background:#fff5f8;border:1px solid #f0c2d4;border-radius:12px;padding:12px;margin-bottom:10px;line-height:1.55}
+.signaturePreview{border:2px dashed #d9a7bd;background:#fff8fb;border-radius:12px;padding:10px;margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.signaturePreview img{height:56px;max-width:200px;object-fit:contain;background:#fff;border:1px solid #eee;border-radius:8px}
+.summaryWrap{overflow-x:auto}
+#signatureModal{position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:50;display:none;align-items:center;justify-content:center;padding:14px}
+.signatureBox{background:#fff;border-radius:18px;padding:18px;width:min(920px,100%);max-height:94vh;overflow:auto}
+#signatureCanvas{width:100%;height:320px;background:#fff;border:2px dashed #C0005C;border-radius:14px;touch-action:none;display:block}
+.signImg{height:52px;max-width:170px;object-fit:contain;display:block;background:#fff}
+@media print{
+  body.printing-handover header,body.printing-handover .tabs{display:none!important}
+  body.printing-handover .wrap>div{display:none!important}
+  body.printing-handover #bangiao{display:block!important}
+  body.printing-handover #handoverMainCard,body.printing-handover #signatureModal{display:none!important}
+  body.printing-handover #handoverSummaryCard{display:block!important;border:0;box-shadow:none;margin:0;padding:0}
+  body.printing-handover table{font-size:11px}
+  body.printing-handover .signImg{height:44px;max-width:140px}
+}
+</style>
+<div class="card" id="handoverMainCard">
+<h3 style="margin:0 0 4px">Bàn giao ngành hàng <span style="background:#C0005C;color:#fff;padding:2px 8px;border-radius:999px;font-size:12px">GỌN 4 BƯỚC · 17/12</span></h3>
+<p class="small" style="margin:0">Làm lần lượt từng bước, thanh đen ở dưới luôn hiện nút đi tiếp.</p>
+<div class="stepNav">
+<button class="stepBtn active" id="stepBtn1" onclick="goHandoverStep(1)">1 Chọn Dept <span class="stepBadge" id="stepBadge1">0</span></button>
+<button class="stepBtn" id="stepBtn2" onclick="goHandoverStep(2)">2 Tick kiện <span class="stepBadge" id="stepBadge2">0</span></button>
+<button class="stepBtn" id="stepBtn3" onclick="goHandoverStep(3)">3 Ký nhận <span class="stepBadge" id="stepBadge3">–</span></button>
+<button class="stepBtn" id="stepBtn4" onclick="goHandoverStep(4)">4 Tổng hợp</button>
+</div>
+
+<div class="handoverPanel" id="handoverPanel1">
+<div id="handoverKpi" class="handoverKpi"></div>
+<input id="handoverSearch" placeholder="Tìm Dept, quầy, Division: 2002, Grocery, bánh kẹo, 21" autocomplete="off" oninput="renderHandoverPicker()" style="font-size:16px;padding:12px">
+<div class="filterRow" id="handoverFilters">
+<button class="filterBtn active" onclick="setHandoverFilter(this,'all')">Tất cả</button>
+<button class="filterBtn" onclick="setHandoverFilter(this,'soft')">Softline</button>
+<button class="filterBtn" onclick="setHandoverFilter(this,'kids')">Kids</button>
+<button class="filterBtn" onclick="setHandoverFilter(this,'hard')">Hardline</button>
+<button class="filterBtn" onclick="setHandoverFilter(this,'food')">Foodline</button>
+<button class="filterBtn" onclick="setHandoverFilter(this,'gb')">GB 5881</button>
+<button class="filterBtn" onclick="setHandoverFilter(this,'pending')">Chưa giao đủ</button>
+<button class="filterBtn" onclick="setHandoverFilter(this,'done')">Đã giao đủ</button>
+</div>
+<div class="flex"><button class="btn2" onclick="selectVisiblePendingDepts()">Chọn Dept chưa giao đang hiện</button><button class="btn2" onclick="clearHandoverDeptSelection()">Bỏ chọn</button></div>
+<div id="handoverPicker"></div>
+</div>
+
+<div class="handoverPanel" id="handoverPanel2" style="display:none">
+<p id="handoverNow" class="small" style="font-weight:700;margin:4px 0"></p>
+<div class="filterRow" id="handoverCartonFilters">
+<button class="filterBtn active" onclick="setHandoverCartonFilter(this,'need')">Cần tick giao</button>
+<button class="filterBtn" onclick="setHandoverCartonFilter(this,'all')">Tất cả kiện</button>
+<button class="filterBtn" onclick="setHandoverCartonFilter(this,'waiting')">Chưa quét đủ</button>
+<button class="filterBtn" onclick="setHandoverCartonFilter(this,'done')">Đã bàn giao</button>
+</div>
+<div class="flex"><button class="btn2" onclick="selectAll()">✔ Chọn hết kiện đang hiện</button><button class="btn2" onclick="deselectAll()">☐ Bỏ chọn kiện đang hiện</button></div>
 <div id="handoverList"></div>
-<div class="flex" style="margin-top:10px"><button class="btn2" onclick="selectAll()">✔ Chọn hết</button><button class="btn2" onclick="deselectAll()">☐ Bỏ chọn hết</button></div>
-<button class="btn" style="background:#0a8a4a;margin-top:10px" onclick="confirmHandover()">Xác nhận bàn giao Dept này</button>
-<button class="btn" style="background:#0b5ed7;margin-top:10px" onclick="printHandover()">🖨 In bảng tổng hợp bàn giao - Tất cả Dept (1 tờ)</button>
+</div>
+
+<div class="handoverPanel" id="handoverPanel3" style="display:none">
+<div id="handoverBatchSummary" class="batchSummary"></div>
+<div class="flex"><div style="flex:2"><label>Họ tên nhân viên nhận</label><input id="handoverStaffName" list="handoverStaffList" placeholder="VD: Nguyễn Văn A" autocomplete="off" oninput="onHandoverStaffNameInput()" style="font-size:17px;padding:12px"></div><div><label>Mã SAP</label><input id="handoverStaffSap" placeholder="VD: 123456" autocomplete="off" style="font-size:17px;padding:12px;text-transform:uppercase"></div></div>
+<datalist id="handoverStaffList"></datalist>
+<div id="signaturePreview" class="signaturePreview"><span class="small"><b>Chưa ký tên.</b> Nhập họ tên và Mã SAP, rồi bấm Nhân viên ký tên ở thanh đen bên dưới.</span></div>
 <div id="handoverResult" style="margin-top:10px"></div>
 </div>
-<div class="card"><h3 style="margin:0 0 8px">Bảng tổng hợp bàn giao - tự cập nhật sau mỗi lần xác nhận</h3><div id="handoverSignTable"></div><p class="small">Bảng này tự cập nhật sau mỗi lần bấm Xác nhận bàn giao Dept này. In 1 tờ cho tất cả Dept ký.</p></div>
+
+<div class="selectedBar" id="handoverActionBar"></div>
+</div>
+
+<div class="card" id="handoverSummaryCard" style="display:none">
+<div id="handoverPrintHead"></div>
+<h3 style="margin:0 0 8px">Bảng tổng hợp bàn giao</h3>
+<div class="summaryWrap"><div id="handoverSignTable"></div></div>
+<p class="small">Chữ ký đã lưu theo từng đợt và hiện sẵn trong bảng. Cuối chuyến in tại đây, không cần gọi nhân viên quay lại ký.</p>
+<button class="btn" style="background:#0b5ed7" onclick="printHandover()">🖨 In bảng tổng hợp có chữ ký</button>
+</div>
+
+<div id="signatureModal">
+<div class="signatureBox">
+<h3 style="margin:0 0 6px;font-size:24px">✍ Ký nhận hàng</h3>
+<p id="signatureStaffInfo" style="margin:0;font-weight:800"></p>
+<p id="signatureBatchInfo" class="small" style="margin:6px 0 12px"></p>
+<canvas id="signatureCanvas" width="1000" height="380"></canvas>
+<p class="small">Nhân viên dùng ngón tay ký trong khung. Ký sai thì bấm Xóa, ký lại.</p>
+<div class="flex" style="margin-top:10px"><button class="btn2" onclick="clearSignaturePad()">Xóa, ký lại</button><button class="btn2" onclick="closeSignaturePad()">Hủy</button><button class="btn" style="background:#0a8a4a" onclick="saveSignature()">Lưu chữ ký</button></div>
+</div>
+</div>
 </div>
 
 <!-- CHOT RDC - Đúng kiểu V10, liên kết QTY -->
@@ -574,104 +684,510 @@ function renderRecon(){
 }
 let handoverRecords={};
 try{let h=JSON.parse(localStorage.getItem('rdc_v11_handover')||'{}');handoverRecords=h;}catch(e){}
+let handoverSignatures={};
+try{let sg=JSON.parse(localStorage.getItem('rdc_v11_signatures')||'{}');handoverSignatures=sg;}catch(e){}
+let currentSignature=null;
+let signatureHasDrawn=false;
+let selectedHandoverDepts=new Set();
+let handoverCheckedCodes=new Set();
+let handoverStep=1;
+let handoverCartonFilter='need';
+let handoverFilter='all';
+let visibleHandoverKeys=[];
 function saveHandover(){localStorage.setItem('rdc_v11_handover',JSON.stringify(handoverRecords));}
 function handoverGroups(){
   let by={};
   for(let c of cartons){let k=c.store+' | Dept '+c.dept;if(!by[k])by[k]=[];by[k].push(c);}
   return by;
 }
-function handoverKeyFromSelect(){let sel=document.getElementById('handoverDeptSelect');return sel?sel.value:'';}
-function renderHandover(){
-  let by=handoverGroups();
-  let keys=Object.keys(by).sort();
-  let sel=document.getElementById('handoverDeptSelect');
-  let prev=sel?sel.value:'';
-  if(sel){
-    sel.innerHTML=keys.map(k=>{
-      let exp=by[k].reduce((s,c)=>s+c.qty,0);
-      let parts=k.split(' | Dept ');
-      return '<option value="'+k+'">Store '+parts[0]+' - Dept '+parts[1]+' ('+exp+' kiện)</option>';
-    }).join('') || '<option value="">Chưa nạp file</option>';
-    if(prev && keys.includes(prev)) sel.value=prev;
+function deptInfo(store,deptStr){
+  let d=parseInt(deptStr,10);
+  if(store==='5881') return {lineKey:'gb',line:'GB - 5881',lineOrder:6,division:'GB',divisionName:'GLAM BEAUTIQUE',quay:'GB'};
+  if(!deptStr || isNaN(d)) return {lineKey:'unknown',line:'Chưa rõ Dept',lineOrder:99,division:'?',divisionName:'CHƯA RÕ DEPT',quay:'Kiểm tra file nạp'};
+  let R=(lineKey,line,lineOrder,division,divisionName,quay)=>({lineKey,line,lineOrder,division,divisionName,quay});
+  // SOFTLINE
+  if(d>=1001&&d<=1006) return R('soft','SOFTLINE',1,'11','LADIES','Thời trang nữ');
+  if(d===1009) return R('soft','SOFTLINE',1,'18','MY CLOSET','Thời trang nữ');
+  if([1015,1016,1018,1025,1027].includes(d)) return R('soft','SOFTLINE',1,'16','INNER','Đồ lót');
+  if(d>=1020&&d<=1024) return R('soft','SOFTLINE',1,'12','MEN','Thời trang nam');
+  if(d===1019||d===1026||d===1028||(d>=1089&&d<=1093)) return R('soft','SOFTLINE',1,'15','SBA','Giày, túi xách, phụ kiện');
+  if((d>=1711&&d<=1713)||(d>=1721&&d<=1723)||d===1731||(d>=3041&&d<=3043)) return R('soft','SOFTLINE',1,'17','SPORT','Đồ thể thao');
+  // KIDS
+  if(d>=1029&&d<=1035) return R('kids','KIDS',2,'81','KID BABY','Đồ dùng, thời trang, phụ kiện trẻ em');
+  if(d>=1039&&d<=1052) return R('kids','KIDS',2,'82','KID FASHION & SBA','Thời trang, phụ kiện trẻ em');
+  if(d>=1053&&d<=1057) return R('kids','KIDS',2,'83','KID TOYS','Đồ chơi trẻ em');
+  // HARDLINE
+  if(d>=3001&&d<=3010) return R('hard','HARDLINE',3,'31','HOME FASHION','Bông vải sợi');
+  if(d>=3012&&d<=3014) return R('hard','HARDLINE',3,'32','HOUSEHOLD','Gia dụng');
+  if(d>=3016&&d<=3024) return R('hard','HARDLINE',3,'33','ELECTRICAL','Điện máy');
+  if((d>=3036&&d<=3039)||(d>=3071&&d<=3072)) return R('hard','HARDLINE',3,'35','STATIONERY','Văn phòng phẩm');
+  if(d>=3047&&d<=3051) return R('hard','HARDLINE',3,'37','DIY','Công cụ dụng cụ');
+  if(d>=3076&&d<=3097) return R('hard','HARDLINE',3,'38','HOME COORDY','Home Coordy');
+  // FOODLINE
+  if(d>=2001&&d<=2013){
+    let quay=d<=2003?'Bánh kẹo':d<=2005?'Gia vị':d===2006?'Châu Á':d>=2009?'Quầy nước':'Grocery';
+    return R('food','FOODLINE 1',4,'21','GROCERY',quay);
   }
+  if(d>=2014&&d<=2019) return R('food','FOODLINE 1',4,'72','NONFOOD & HBC','Non Food');
+  if(d>=2020&&d<=2024) return R('food','FOODLINE 1',4,'72','NONFOOD & HBC','HBC');
+  if(d>=2025&&d<=2028) return R('food','FOODLINE 1',4,'23','DAILY & DAIRY','Lạnh');
+  if(d>=2029&&d<=2030) return R('food','FOODLINE 1',4,'23','DAILY & DAIRY','Đông');
+  if(d>=2031&&d<=2032) return R('food','FOODLINE 1',4,'24','PERISHABLE','Quầy cá');
+  if(d>=2033&&d<=2036) return R('food','FOODLINE 1',4,'26','PERISHABLE','Quầy thịt');
+  if(d>=2037&&d<=2038) return R('food','FOODLINE 1',4,'27','PERISHABLE','Quầy rau');
+  if(d===2039) return R('food','FOODLINE 2',5,'25','DELICA','Delica');
+  if(d===2040) return R('food','FOODLINE 2',5,'25','DELICA','Sushi');
+  if(d===2041) return R('food','FOODLINE 2',5,'25','DELICA','Bakery');
+  if(d===2042) return R('food','FOODLINE 2',5,'25','DELICA','Dessert');
+  return R('unknown','Chưa rõ Line',98,'?','CHƯA RÕ DIVISION','Kiểm tra Dept '+deptStr);
+}
+function parseHandoverKey(key){
+  let parts=key.split(' | Dept ');
+  return {store:parts[0]||'',dept:parts[1]||''};
+}
+function handoverStats(key,list){
+  let rec=handoverRecords[key]||{qty:0,codes:[]};
+  let handedCodes=new Set(rec.codes||[]);
+  let exp=list.reduce((s,c)=>s+c.qty,0);
+  let readyQty=list.filter(c=>c.scanned>=c.qty).reduce((s,c)=>s+c.qty,0);
+  let readyNotHanded=list.filter(c=>c.scanned>=c.qty&&!handedCodes.has(c.ctn)).reduce((s,c)=>s+c.qty,0);
+  let handed=rec.qty||0;
+  return {exp,readyQty,readyNotHanded,handed,remain:Math.max(0,exp-handed),rec,handedCodes};
+}
+function sortHandoverKeys(keys){
+  return keys.slice().sort((a,b)=>{
+    let pa=parseHandoverKey(a), pb=parseHandoverKey(b);
+    let ia=deptInfo(pa.store,pa.dept), ib=deptInfo(pb.store,pb.dept);
+    if(ia.lineOrder!==ib.lineOrder) return ia.lineOrder-ib.lineOrder;
+    let da=parseInt(ia.division,10)||999, db=parseInt(ib.division,10)||999;
+    if(da!==db) return da-db;
+    if(pa.store!==pb.store) return pa.store.localeCompare(pb.store);
+    return (parseInt(pa.dept,10)||9999)-(parseInt(pb.dept,10)||9999);
+  });
+}
+function normalizeSearch(s){
+  return String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').trim();
+}
+function setHandoverFilter(btn,filter){
+  handoverFilter=filter;
+  document.querySelectorAll('#handoverFilters .filterBtn').forEach(b=>b.classList.remove('active'));
+  if(btn) btn.classList.add('active');
+  renderHandoverPicker();
+}
+function renderHandover(){
+  renderHandoverStaffList();
+  renderHandoverPicker();
   renderHandoverList();
   renderHandoverSummary();
+  showHandoverStep(handoverStep);
 }
-function onHandoverDeptChange(){renderHandoverList();}
+function showHandoverStep(step,scroll){
+  handoverStep=step;
+  for(let i=1;i<=3;i++){
+    let panel=document.getElementById('handoverPanel'+i);
+    if(panel) panel.style.display=(i===step?'block':'none');
+  }
+  let summary=document.getElementById('handoverSummaryCard');
+  if(summary) summary.style.display=(step===4?'block':'none');
+  for(let i=1;i<=4;i++){
+    let btn=document.getElementById('stepBtn'+i);
+    if(btn) btn.classList.toggle('active',i===step);
+  }
+  if(step===3) renderHandoverBatchSummary();
+  updateHandoverSelectedSummary();
+  if(scroll) window.scrollTo({top:0,behavior:'smooth'});
+}
+function goHandoverStep(step){
+  if(step===2&&!selectedHandoverDepts.size){alert('Chọn ít nhất 1 Dept trước');return;}
+  if(step===3){
+    if(!selectedHandoverDepts.size){alert('Chọn ít nhất 1 Dept trước');return;}
+    if(!getCheckedHandoverBatch().codes.length){alert('Tick ít nhất 1 kiện đủ quét trước khi sang ký nhận');showHandoverStep(2,true);return;}
+  }
+  showHandoverStep(step,true);
+}
+function setHandoverCartonFilter(btn,filter){
+  handoverCartonFilter=filter;
+  document.querySelectorAll('#handoverCartonFilters .filterBtn').forEach(b=>b.classList.remove('active'));
+  if(btn) btn.classList.add('active');
+  renderHandoverList();
+}
+function renderHandoverBatchSummary(){
+  let el=document.getElementById('handoverBatchSummary');
+  if(!el) return;
+  let batch=getCheckedHandoverBatch();
+  if(!batch.codes.length){el.innerHTML='<b>Chưa tick kiện nào.</b><br><span class="small">Quay lại bước 2 Tick kiện.</span>';return;}
+  el.innerHTML='<b>Đợt bàn giao này: '+batch.totalQty+' thùng · '+batch.keys.length+' Dept</b><br>'+formatHandoverBatch(batch.byKey);
+}
+function resetHandoverBatch(){
+  selectedHandoverDepts.clear();
+  handoverCheckedCodes.clear();
+  currentSignature=null;
+  let nameEl=document.getElementById('handoverStaffName'), sapEl=document.getElementById('handoverStaffSap'), res=document.getElementById('handoverResult');
+  if(nameEl) nameEl.value='';
+  if(sapEl) sapEl.value='';
+  if(res) res.innerHTML='';
+  handoverCartonFilter='need';
+  document.querySelectorAll('#handoverCartonFilters .filterBtn').forEach((b,i)=>b.classList.toggle('active',i===0));
+  renderSignaturePreview();
+  handoverStep=1;
+  renderHandover();
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+function renderHandoverPicker(){
+  let by=handoverGroups();
+  let allKeys=sortHandoverKeys(Object.keys(by));
+  // KPI tong
+  let totalDept=allKeys.length, doneDept=0, remainQty=0;
+  for(let k of allKeys){let st=handoverStats(k,by[k]); if(st.remain<=0&&st.exp>0)doneDept++; remainQty+=st.remain;}
+  let kpi=document.getElementById('handoverKpi');
+  if(kpi) kpi.innerHTML='<div><b>'+totalDept+'</b><span>Dept có hàng</span></div><div><b>'+(totalDept-doneDept)+'</b><span>Chưa giao đủ</span></div><div><b>'+doneDept+'</b><span>Đã giao đủ</span></div><div><b>'+remainQty+'</b><span>Kiện chưa giao</span></div>';
+  let q=normalizeSearch(document.getElementById('handoverSearch')?document.getElementById('handoverSearch').value:'');
+  let keys=allKeys.filter(k=>{
+    let p=parseHandoverKey(k), info=deptInfo(p.store,p.dept), st=handoverStats(k,by[k]);
+    if(handoverFilter==='pending'&&st.remain<=0) return false;
+    if(handoverFilter==='done'&&!(st.remain<=0&&st.exp>0)) return false;
+    if(!['all','pending','done'].includes(handoverFilter)&&info.lineKey!==handoverFilter) return false;
+    if(q){
+      let hay=normalizeSearch(p.store+' '+p.dept+' '+info.line+' '+info.division+' '+info.divisionName+' '+info.quay);
+      if(!q.split(/\s+/).every(w=>hay.includes(w))) return false;
+    }
+    return true;
+  });
+  visibleHandoverKeys=keys;
+  let el=document.getElementById('handoverPicker');
+  if(!el) return;
+  if(!allKeys.length){el.innerHTML='<p class="small" style="margin-top:12px">Chưa nạp file. Qua tab Nạp File nạp DI/LM trước.</p>';updateHandoverSelectedSummary();return;}
+  if(!keys.length){el.innerHTML='<p class="small" style="margin-top:12px">Không tìm thấy Dept nào khớp. Xóa ô tìm kiếm hoặc chọn lọc Tất cả.</p>';updateHandoverSelectedSummary();return;}
+  let html='', lastLine='', lastDivKey='';
+  for(let k of keys){
+    let p=parseHandoverKey(k), info=deptInfo(p.store,p.dept), st=handoverStats(k,by[k]);
+    let divKey=info.lineKey+'|'+p.store+'|'+info.division;
+    if(info.line!==lastLine){html+='<div class="lineTitle">'+info.line+'</div>';lastLine=info.line;lastDivKey='';}
+    if(divKey!==lastDivKey){
+      if(lastDivKey) html+='</div>';
+      let divKeys=keys.filter(x=>{let px=parseHandoverKey(x);return deptInfo(px.store,px.dept).lineKey===info.lineKey&&px.store===p.store&&deptInfo(px.store,px.dept).division===info.division;});
+      let divQty=divKeys.reduce((s,x)=>s+handoverStats(x,by[x]).exp,0);
+      html+='<div class="divisionHead"><b>Div '+info.division+' · '+info.divisionName+'</b><span class="small">Store '+p.store+' · '+divKeys.length+' Dept · '+divQty+' kiện</span><button class="miniBtn" onclick="toggleHandoverDivision(\''+info.lineKey+'\',\''+p.store+'\',\''+info.division+'\')">Chọn cả Division</button></div><div class="deptGrid">';
+      lastDivKey=divKey;
+    }
+    let status=st.remain<=0?'<span class="badge ok">Đã giao đủ</span>':st.handed>0?'<span class="badge warn">Giao một phần, còn '+st.remain+'</span>':st.readyNotHanded>0?'<span class="badge warn">Chưa giao, đủ quét '+st.readyNotHanded+'</span>':'<span class="badge bad">Chưa quét đủ</span>';
+    let deptLabel=p.dept?p.dept:'Chưa rõ';
+    html+='<label class="deptCard'+(selectedHandoverDepts.has(k)?' selected':'')+'"><span class="storeBadge'+(p.store==='5881'?' gb':'')+'">Store '+p.store+'</span><input type="checkbox" '+(selectedHandoverDepts.has(k)?'checked':'')+' onchange="toggleHandoverDept(\''+k+'\',this)"><span class="deptCode">Dept '+deptLabel+'</span><div class="deptMeta"><b>'+info.divisionName+'</b> · '+info.quay+'<br>'+st.exp+' kiện · Đủ quét '+st.readyQty+' · Đã giao '+st.handed+' · Còn '+st.remain+'<br>'+status+'</div></label>';
+  }
+  if(lastDivKey) html+='</div>';
+  el.innerHTML=html;
+  updateHandoverSelectedSummary();
+}
+function removeCheckedCodesOfDept(key){
+  let by=handoverGroups();
+  (by[key]||[]).forEach(c=>handoverCheckedCodes.delete(c.ctn));
+}
+function toggleHandoverDept(key,cb){
+  if(cb.checked) selectedHandoverDepts.add(key); else {selectedHandoverDepts.delete(key);removeCheckedCodesOfDept(key);}
+  let card=cb.closest('.deptCard'); if(card) card.classList.toggle('selected',cb.checked);
+  renderHandoverList();
+}
+function toggleHandoverDivision(lineKey,store,division){
+  let by=handoverGroups();
+  let keys=visibleHandoverKeys.filter(k=>{let p=parseHandoverKey(k);let info=deptInfo(p.store,p.dept);return info.lineKey===lineKey&&p.store===store&&info.division===division;});
+  let allSelected=keys.length&&keys.every(k=>selectedHandoverDepts.has(k));
+  keys.forEach(k=>{if(allSelected){selectedHandoverDepts.delete(k);removeCheckedCodesOfDept(k);}else selectedHandoverDepts.add(k);});
+  renderHandoverPicker(); renderHandoverList();
+}
+function selectVisiblePendingDepts(){
+  let by=handoverGroups();
+  visibleHandoverKeys.forEach(k=>{if(handoverStats(k,by[k]).remain>0)selectedHandoverDepts.add(k);});
+  renderHandoverPicker(); renderHandoverList();
+}
+function clearHandoverDeptSelection(){
+  selectedHandoverDepts.clear();
+  handoverCheckedCodes.clear();
+  renderHandoverPicker(); renderHandoverList();
+}
+function updateHandoverSelectedSummary(){
+  let by=handoverGroups();
+  let keys=sortHandoverKeys([...selectedHandoverDepts].filter(k=>by[k]));
+  let ready=keys.reduce((sum,k)=>sum+handoverStats(k,by[k]).readyNotHanded,0);
+  let batch=getCheckedHandoverBatch();
+  let checkedQty=batch.totalQty;
+  let b1=document.getElementById('stepBadge1'), b2=document.getElementById('stepBadge2'), b3=document.getElementById('stepBadge3');
+  if(b1) b1.textContent=keys.length;
+  if(b2) b2.textContent=checkedQty;
+  let signedOk=currentSignature&&batch.codes.length&&currentSignature.batchCodes.slice().sort().join('|')===batch.codes.slice().sort().join('|');
+  if(b3) b3.textContent=signedOk?'✓':'–';
+  let bar=document.getElementById('handoverActionBar');
+  if(bar){
+    let summary=keys.length?('Đã chọn <b>'+keys.length+' Dept</b> · Đủ quét chưa giao <b>'+ready+' kiện</b> · Đang tick <b>'+checkedQty+' kiện</b>'):'Chưa chọn Dept nào.';
+    let buttons='';
+    if(handoverStep===1) buttons='<button onclick="goHandoverStep(2)">Tiếp: Tick kiện →</button>';
+    else if(handoverStep===2) buttons='<button class="backBtn" onclick="goHandoverStep(1)">← Dept</button><button onclick="goHandoverStep(3)">Tiếp: Ký nhận →</button>';
+    else if(handoverStep===3) buttons='<button class="backBtn" onclick="goHandoverStep(2)">← Kiện</button><button class="signBtn" onclick="openSignaturePad()">'+(signedOk?'✓ Đã ký tên':'✍ Nhân viên ký tên')+'</button><button onclick="confirmHandover()">Xác nhận</button>';
+    else buttons='<button class="backBtn" onclick="goHandoverStep(1)">← Bàn giao</button><button onclick="printHandover()">🖨 In có chữ ký</button>';
+    bar.innerHTML='<span class="grow">'+summary+'</span>'+buttons;
+  }
+  let nowEl=document.getElementById('handoverNow');
+  if(nowEl) nowEl.textContent=keys.length?('Đang bàn giao: '+keys.map(k=>{let pp=parseHandoverKey(k);return 'Store '+pp.store+' Dept '+(pp.dept||'Chưa rõ');}).join(' · ')):'';
+}
+function toggleHandoverCarton(cb){
+  if(cb.checked) handoverCheckedCodes.add(cb.dataset.ctn); else handoverCheckedCodes.delete(cb.dataset.ctn);
+  updateHandoverSelectedSummary();
+}
 function renderHandoverList(){
   let by=handoverGroups();
-  let key=handoverKeyFromSelect();
-  let list=by[key]||[];
-  let exp=list.reduce((s,c)=>s+c.qty,0);
-  let rec=handoverRecords[key];
-  let nowEl=document.getElementById('handoverNow');
-  if(nowEl){
-    if(!key) nowEl.textContent='';
-    else nowEl.textContent='Đang bàn giao: Store '+key+' - '+exp+' kiện (SUM QTY). Mã kiện bắt đầu là '+key.split(' | ')[0]+' - chỉ tick kiện của Store này.' + (rec?' Đã giao '+rec.qty+' thùng cho '+rec.staff+'.':'');
+  let keys=sortHandoverKeys([...selectedHandoverDepts].filter(k=>by[k]));
+  let el=document.getElementById('handoverList');
+  if(!el) return;
+  if(!keys.length){el.innerHTML='<p class="small">Chưa chọn Dept. Quay lại bước 1 chọn Dept.</p>';updateHandoverSelectedSummary();return;}
+  let html='';
+  for(let key of keys){
+    let list=by[key], pp=parseHandoverKey(key), info=deptInfo(pp.store,pp.dept), st=handoverStats(key,list);
+    let rows=list.filter(c=>{
+      let isReady=c.scanned>=c.qty, handed=st.handedCodes.has(c.ctn);
+      if(handoverCartonFilter==='need') return isReady&&!handed;
+      if(handoverCartonFilter==='waiting') return !isReady;
+      if(handoverCartonFilter==='done') return handed;
+      return true;
+    });
+    html+='<div class="deptSection"><h4>Store '+pp.store+' · Dept '+(pp.dept||'Chưa rõ')+' <span class="small">Div '+info.division+' '+info.divisionName+' · '+info.quay+'</span></h4>';
+    html+='<p class="small" style="margin:0 0 6px">'+st.exp+' kiện · Đủ quét '+st.readyQty+' · Đã giao '+st.handed+' · Còn '+st.remain+'</p>';
+    html+='<div class="flex" style="margin-bottom:4px"><button class="btn2" onclick="selectDeptCartons(\''+key+'\',true)">Chọn hết đang hiện</button><button class="btn2" onclick="selectDeptCartons(\''+key+'\',false)">Bỏ chọn đang hiện</button></div>';
+    if(!rows.length) html+='<p class="small" style="margin:8px 0">Không có kiện ở mục này.</p>';
+    for(let c of rows){
+      let isReady=c.scanned>=c.qty;
+      let handed=st.handedCodes.has(c.ctn);
+      let dis=(!isReady||handed)?'disabled':'';
+      let checked=(handed||handoverCheckedCodes.has(c.ctn))?'checked':'';
+      let style=(!isReady)?'opacity:.45':'';
+      let status=!isReady?'<span class="badge bad">Chưa đủ '+c.scanned+'/'+c.qty+'</span>':handed?'<span class="badge ok">Đã bàn giao</span>':'<span class="badge warn">Đủ '+c.scanned+'/'+c.qty+'</span>';
+      html+='<label class="cartonRow" style="'+style+'"><input type="checkbox" data-ctn="'+c.ctn+'" data-key="'+key+'" '+checked+' '+dis+' onchange="toggleHandoverCarton(this)"><span><span class="cartonCode">'+c.ctn+'</span><br><span class="small">Store '+c.store+' · QTY '+c.qty+' thùng · '+(c.pcs||0)+' PCS</span></span><span>'+status+'</span></label>';
+    }
+    html+='</div>';
   }
-  if(!list.length){document.getElementById('handoverList').innerHTML='<p class="small">Chưa nạp file / chưa chọn Dept.</p>';return;}
-  let html='<table><tr><th>Tick</th><th>Store</th><th>Mã kiện</th><th>Tên / PCS</th><th>Trạng thái</th></tr>';
-  for(let c of list){
-    let isReady=c.scanned>=c.qty;
-    let handed = rec && rec.codes && rec.codes.includes(c.ctn);
-    let dis=isReady?'':'disabled';
-    let style=isReady?'':'opacity:.45';
-    let st='';
-    if(!isReady) st='Chưa quét đủ<br><b>'+c.scanned+'/'+c.qty+'</b> - CHƯA ĐỦ, khóa';
-    else if(handed) st='Đủ '+c.scanned+'/'+c.qty+'<br><span class="badge ok">Đã bàn giao</span>';
-    else st='Đủ '+c.scanned+'/'+c.qty+'<br>Chưa bàn giao';
-    html+='<tr style="'+style+'"><td><input type="checkbox" data-ctn="'+c.ctn+'" '+dis+'></td><td><span class="badge" style="background:#ffe0ec;color:#C0005C">'+c.store+'</span><br><span class="small">Store '+c.store+'</span></td><td><b>'+c.ctn+'</b><br><span class="small">QTY '+c.qty+' thùng</span></td><td>'+(c.pcs||0)+' PCS</td><td>'+st+'</td></tr>';
+  el.innerHTML=html;
+  updateHandoverSelectedSummary();
+}
+function selectDeptCartons(key,checked){
+  document.querySelectorAll('#handoverList input[type=checkbox][data-key="'+key+'"]:not(:disabled)').forEach(cb=>{
+    cb.checked=checked;
+    if(checked) handoverCheckedCodes.add(cb.dataset.ctn); else handoverCheckedCodes.delete(cb.dataset.ctn);
+  });
+  updateHandoverSelectedSummary();
+}
+function escapeHtml(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function getHandoverStaff(){
+  let name=(document.getElementById('handoverStaffName')?document.getElementById('handoverStaffName').value:'').trim();
+  let sap=(document.getElementById('handoverStaffSap')?document.getElementById('handoverStaffSap').value:'').trim().toUpperCase();
+  return {name,sap,staff:name+(sap?' - '+sap:'')};
+}
+function knownHandoverStaff(){
+  let map={};
+  Object.values(handoverSignatures||{}).forEach(x=>{if(x&&x.name)map[x.name]=x.sap||'';});
+  Object.values(handoverRecords||{}).forEach(rec=>{
+    (rec.staffs||[]).forEach(x=>{if(x.name)map[x.name]=x.sap||'';});
+  });
+  return map;
+}
+function renderHandoverStaffList(){
+  let el=document.getElementById('handoverStaffList');
+  if(!el) return;
+  el.innerHTML=Object.keys(knownHandoverStaff()).sort().map(name=>'<option value="'+escapeHtml(name)+'"></option>').join('');
+}
+function onHandoverStaffNameInput(){
+  let name=document.getElementById('handoverStaffName').value.trim();
+  let sapEl=document.getElementById('handoverStaffSap');
+  let known=knownHandoverStaff();
+  if(known[name]&&sapEl&&!sapEl.value.trim()) sapEl.value=known[name];
+}
+function getCheckedHandoverBatch(){
+  let by=handoverGroups();
+  let keys=sortHandoverKeys([...selectedHandoverDepts].filter(k=>by[k]));
+  let byKey={}, codes=[], totalQty=0;
+  for(let key of keys){
+    let st=handoverStats(key,by[key]);
+    for(let c of by[key]){
+      if(!handoverCheckedCodes.has(c.ctn)) continue;
+      if(c.scanned<c.qty||st.handedCodes.has(c.ctn)) continue;
+      if(!byKey[key]) byKey[key]={qty:0,codes:[]};
+      byKey[key].qty+=c.qty;
+      byKey[key].codes.push(c.ctn);
+      codes.push(c.ctn); totalQty+=c.qty;
+    }
   }
-  html+='</table>';
-  document.getElementById('handoverList').innerHTML=html;
+  return {byKey,codes,totalQty,keys:Object.keys(byKey)};
+}
+function formatHandoverBatch(byKey){
+  return Object.keys(byKey).map(k=>{let p=parseHandoverKey(k);return 'Store '+p.store+' Dept '+(p.dept||'Chưa rõ')+': '+byKey[k].qty+' thùng';}).join(' · ');
+}
+function validateHandoverForSign(){
+  let by=handoverGroups();
+  let keys=sortHandoverKeys([...selectedHandoverDepts].filter(k=>by[k]));
+  if(!keys.length){alert('Chọn ít nhất 1 Dept ở trên trước');return null;}
+  let batch=getCheckedHandoverBatch();
+  if(!batch.codes.length){alert('Chưa tick kiện nào. Tick kiện đã giao cho nhân viên trước, rồi mới ký tên.');return null;}
+  let staff=getHandoverStaff();
+  if(!staff.name){alert('Nhập Họ tên nhân viên nhận trước khi ký');return null;}
+  if(!staff.sap){alert('Nhập Mã SAP của nhân viên trước khi ký');return null;}
+  return {keys,batch,staff};
+}
+function setupSignaturePad(){
+  let canvas=document.getElementById('signatureCanvas');
+  if(!canvas||canvas.dataset.ready) return;
+  canvas.dataset.ready='1';
+  let drawing=false,last=null;
+  function pos(ev){
+    let r=canvas.getBoundingClientRect();
+    return {x:(ev.clientX-r.left)*canvas.width/r.width,y:(ev.clientY-r.top)*canvas.height/r.height};
+  }
+  canvas.addEventListener('pointerdown',ev=>{
+    ev.preventDefault(); drawing=true; last=pos(ev);
+    try{canvas.setPointerCapture(ev.pointerId);}catch(e){}
+    let ctx=canvas.getContext('2d');
+    ctx.fillStyle='#111'; ctx.beginPath(); ctx.arc(last.x,last.y,3,0,Math.PI*2); ctx.fill();
+    signatureHasDrawn=true;
+  });
+  canvas.addEventListener('pointermove',ev=>{
+    if(!drawing) return;
+    ev.preventDefault();
+    let p=pos(ev), ctx=canvas.getContext('2d');
+    ctx.strokeStyle='#111'; ctx.lineWidth=5; ctx.lineCap='round'; ctx.lineJoin='round';
+    ctx.beginPath(); ctx.moveTo(last.x,last.y); ctx.lineTo(p.x,p.y); ctx.stroke();
+    last=p; signatureHasDrawn=true;
+  });
+  ['pointerup','pointercancel','pointerleave'].forEach(evName=>canvas.addEventListener(evName,()=>{drawing=false;last=null;}));
+}
+function clearSignaturePad(){
+  let canvas=document.getElementById('signatureCanvas');
+  if(!canvas) return;
+  let ctx=canvas.getContext('2d');
+  ctx.fillStyle='#fff'; ctx.fillRect(0,0,canvas.width,canvas.height);
+  signatureHasDrawn=false;
+}
+function openSignaturePad(){
+  let v=validateHandoverForSign();
+  if(!v) return;
+  document.getElementById('signatureStaffInfo').textContent=v.staff.name+' - Mã SAP '+v.staff.sap;
+  document.getElementById('signatureBatchInfo').textContent='Ký nhận '+v.batch.totalQty+' thùng · '+formatHandoverBatch(v.batch.byKey);
+  let modal=document.getElementById('signatureModal');
+  modal.style.display='flex';
+  setupSignaturePad();
+  clearSignaturePad();
+}
+function closeSignaturePad(){
+  let modal=document.getElementById('signatureModal');
+  if(modal) modal.style.display='none';
+}
+function saveSignature(){
+  let v=validateHandoverForSign();
+  if(!v) return;
+  if(!signatureHasDrawn){alert('Nhân viên chưa ký. Ký trong khung trắng trước khi bấm Lưu chữ ký.');return;}
+  let canvas=document.getElementById('signatureCanvas');
+  currentSignature={
+    name:v.staff.name,sap:v.staff.sap,staff:v.staff.staff,
+    dataUrl:canvas.toDataURL('image/png'),
+    time:new Date().toLocaleString('vi-VN'),
+    batchCodes:v.batch.codes.slice(),batchQty:v.batch.totalQty,deptKeys:v.batch.keys.slice()
+  };
+  closeSignaturePad();
+  renderSignaturePreview();
+  updateHandoverSelectedSummary();
+}
+function clearCurrentSignature(){
+  currentSignature=null;
+  renderSignaturePreview();
+  updateHandoverSelectedSummary();
+}
+function renderSignaturePreview(){
+  let el=document.getElementById('signaturePreview');
+  if(!el) return;
+  if(!currentSignature){
+    el.innerHTML='<span class="small"><b>Chưa ký tên.</b> Tick kiện xong, nhập họ tên và Mã SAP, rồi bấm Nhân viên ký tên.</span>';
+    return;
+  }
+  el.innerHTML='<img src="'+currentSignature.dataUrl+'" alt="Chữ ký nhân viên"><span class="small"><b style="color:#0a8a4a">✓ Đã ký:</b> '+escapeHtml(currentSignature.name)+' - Mã SAP '+escapeHtml(currentSignature.sap)+'<br>'+currentSignature.batchQty+' thùng · '+currentSignature.deptKeys.length+' Dept · '+escapeHtml(currentSignature.time)+'<br>Đổi Dept hoặc tick thêm kiện thì phải ký lại.</span><button class="miniBtn" onclick="openSignaturePad()">Ký lại</button><button class="miniBtn" onclick="clearCurrentSignature()">Xóa chữ ký</button>';
 }
 function renderHandoverSummary(){
   let by=handoverGroups();
-  let keys=Object.keys(by).sort();
+  let keys=sortHandoverKeys(Object.keys(by));
   let totalExp=0, totalHanded=0;
-  let html='<table><tr><th>Store</th><th>Dept</th><th>Tổng kiện</th><th>Hiện trạng</th><th>Nhân viên nhận</th><th>Kí tên</th></tr>';
+  let html='<table><tr><th>Store</th><th>Dept</th><th>Division / Quầy</th><th>Tổng kiện</th><th>Hiện trạng</th><th>Nhân viên nhận</th><th>Kí tên</th></tr>';
   for(let k of keys){
-    let list=by[k];
-    let exp=list.reduce((s,c)=>s+c.qty,0);
-    let rec=handoverRecords[k]||{staff:'',qty:0};
-    let miss=exp-rec.qty;
-    totalExp+=exp; totalHanded+=rec.qty;
-    let parts=k.split(' | Dept ');
-    let status = miss<=0 ? '<span class="badge ok">Đã giao đủ</span>' : '<span style="color:#d00;font-weight:800">Thiếu<br>'+miss+'</span>';
-    let staffCell = rec.staff ? rec.staff+'<br><span class="small">Đã giao '+rec.qty+' thùng</span>' : 'Chưa bàn giao';
-    let signCell = rec.staff ? '___________' : 'Chưa có người nhận';
-    html+='<tr><td><b>Store '+parts[0]+'</b><br><span class="small">HA LONG</span></td><td><b>'+parts[1]+'</b></td><td><b>'+exp+'</b></td><td>'+status+'</td><td>'+staffCell+'</td><td>'+signCell+'</td></tr>';
+    let list=by[k], p=parseHandoverKey(k), info=deptInfo(p.store,p.dept), st=handoverStats(k,list);
+    totalExp+=st.exp; totalHanded+=st.handed;
+    let status=st.remain<=0?'<span class="badge ok">Đã giao đủ</span>':'<span style="color:#d00;font-weight:800">Thiếu<br>'+st.remain+'</span>';
+    let staffCell='Chưa bàn giao';
+    if(st.rec.staffs&&st.rec.staffs.length) staffCell=st.rec.staffs.map(x=>escapeHtml(x.staff)+'<br><span class="small">Đã giao '+x.qty+' thùng'+(x.time?' · '+escapeHtml(x.time):'')+'</span>').join('<br>');
+    else if(st.rec.staff) staffCell=escapeHtml(st.rec.staff)+'<br><span class="small">Đã giao '+st.handed+' thùng</span>';
+    let signCell='Chưa có người nhận';
+    if(st.rec.staffs&&st.rec.staffs.length){
+      signCell=st.rec.staffs.map(x=>{
+        let sig=x.signatureId?handoverSignatures[x.signatureId]:null;
+        if(sig&&sig.dataUrl) return '<img class="signImg" src="'+sig.dataUrl+'" alt="Chữ ký"><span class="small">'+escapeHtml(x.name||x.staff)+(x.sap?' - '+escapeHtml(x.sap):'')+'</span>';
+        return '___________<br><span class="small">'+escapeHtml(x.staff)+'</span>';
+      }).join('<br>');
+    }else if(st.rec.staff) signCell='___________';
+    html+='<tr><td><b>Store '+p.store+'</b></td><td><b>'+(p.dept||'Chưa rõ')+'</b></td><td>Div '+info.division+' '+info.divisionName+'<br><span class="small">'+info.quay+'</span></td><td><b>'+st.exp+'</b></td><td>'+status+'</td><td>'+staffCell+'</td><td>'+signCell+'</td></tr>';
   }
-  html+='<tr><th>TỔNG</th><th>-</th><th>'+totalExp+'</th><th>Thiếu '+(totalExp-totalHanded)+'</th><th>-</th><th>-</th></tr></table>';
-  document.getElementById('handoverSignTable').innerHTML=html;
+  html+='<tr><th>TỔNG</th><th>-</th><th>-</th><th>'+totalExp+'</th><th>Thiếu '+(totalExp-totalHanded)+'</th><th>-</th><th>-</th></tr></table>';
+  let head=document.getElementById('handoverPrintHead');
+  if(head){
+    let tr={date:'',cont:'',seal0:'',drv:''};
+    try{tr=tripInfo();}catch(e){}
+    head.innerHTML='<div style="text-align:center;margin-bottom:10px"><b style="font-size:18px">AEON HA LONG</b><br><b style="font-size:20px;color:#C0005C">BẢNG TỔNG HỢP BÀN GIAO HÀNG CONT</b><br><span class="small">Ngày giao: '+escapeHtml(tr.date||'-')+' · Container: '+escapeHtml(tr.cont||'-')+' · Seal: '+escapeHtml(tr.seal0||'-')+' · Xe / Tài xế: '+escapeHtml(tr.drv||'-')+'</span></div>';
+  }
+  let el=document.getElementById('handoverSignTable');
+  if(el) el.innerHTML=keys.length?html:'<p class="small">Chưa nạp file.</p>';
 }
-function selectAll(){document.querySelectorAll('#handoverList input[type=checkbox]:not(:disabled)').forEach(cb=>cb.checked=true);}
-function deselectAll(){document.querySelectorAll('#handoverList input[type=checkbox]').forEach(cb=>cb.checked=false);}
+function selectAll(){document.querySelectorAll('#handoverList input[type=checkbox]:not(:disabled)').forEach(cb=>{cb.checked=true;handoverCheckedCodes.add(cb.dataset.ctn);});updateHandoverSelectedSummary();}
+function deselectAll(){document.querySelectorAll('#handoverList input[type=checkbox]:not(:disabled)').forEach(cb=>{cb.checked=false;handoverCheckedCodes.delete(cb.dataset.ctn);});updateHandoverSelectedSummary();}
 function confirmHandover(){
-  let key=handoverKeyFromSelect();
-  if(!key){alert('Chọn Store - Dept trước');return;}
-  let staff=document.getElementById('handoverStaff').value.trim();
-  if(!staff){alert('Nhập Tên người nhận ngành hàng - Mã Sap trước khi xác nhận');return;}
-  let checked=[...document.querySelectorAll('#handoverList input[type=checkbox]:checked')];
-  if(!checked.length){alert('Chưa tick kiện nào trong Dept này');return;}
-  let totalQty=0, codes=[];
-  for(let cb of checked){let c=cartons.find(x=>x.ctn===cb.dataset.ctn);if(c){totalQty+=c.qty;codes.push(c.ctn);}}
-  // Cộng dồn nếu Dept này đã giao trước đó (giao 2 đợt) - giữ lại mã cũ + mã mới
-  let old=handoverRecords[key];
-  if(old){
-    let mergedCodes=[...new Set([...(old.codes||[]), ...codes])];
+  let v=validateHandoverForSign();
+  if(!v) return;
+  let keys=v.keys, batch=v.batch, staffInfo=v.staff, staff=staffInfo.staff;
+  let batchCodesSorted=batch.codes.slice().sort().join('|');
+  let signedOk=currentSignature&&currentSignature.name===staffInfo.name&&currentSignature.sap===staffInfo.sap&&currentSignature.batchCodes.slice().sort().join('|')===batchCodesSorted;
+  if(!signedOk){
+    alert('Nhân viên chưa ký cho đúng đợt này, hoặc đã đổi Dept/kiện sau khi ký. Đưa điện thoại cho nhân viên ký tên trước khi xác nhận.');
+    openSignaturePad();
+    return;
+  }
+  let byKey=batch.byKey;
+  let doneKeys=Object.keys(byKey);
+  let skippedKeys=keys.filter(k=>!byKey[k]);
+  let totalNow=batch.totalQty;
+  let signatureId='sig_'+Date.now()+'_'+Math.random().toString(36).slice(2,8);
+  handoverSignatures[signatureId]={name:staffInfo.name,sap:staffInfo.sap,dataUrl:currentSignature.dataUrl,time:currentSignature.time,deptKeys:doneKeys.slice(),qty:totalNow};
+  try{localStorage.setItem('rdc_v11_signatures',JSON.stringify(handoverSignatures));}catch(e){alert('Bộ nhớ máy đã đầy, chưa lưu được chữ ký. Báo quản lý kiểm tra trước khi giao tiếp.');return;}
+  for(let key of doneKeys){
+    let old=handoverRecords[key];
+    let staffs=[];
+    if(old){
+      if(old.staffs&&old.staffs.length) staffs=old.staffs.slice();
+      else if(old.staff) staffs=[{staff:old.staff,qty:old.qty||0,codes:old.codes||[],time:old.time||''}];
+    }
+    staffs.push({staff:staff,name:staffInfo.name,sap:staffInfo.sap,qty:byKey[key].qty,codes:byKey[key].codes,time:currentSignature.time,signatureId:signatureId});
+    let mergedCodes=[...new Set(staffs.flatMap(x=>x.codes||[]))];
     let mergedQty=0;
     for(let code of mergedCodes){let cc=cartons.find(x=>x.ctn===code);if(cc)mergedQty+=cc.qty;}
-    handoverRecords[key]={staff:staff,qty:mergedQty,codes:mergedCodes,time:new Date().toLocaleString('vi-VN')};
-  } else {
-    handoverRecords[key]={staff:staff,qty:totalQty,codes:codes,time:new Date().toLocaleString('vi-VN')};
+    let staffNames=[...new Set(staffs.map(x=>x.staff))].join('; ');
+    handoverRecords[key]={staff:staffNames,staffs:staffs,qty:mergedQty,codes:mergedCodes,time:new Date().toLocaleString('vi-VN')};
   }
   saveHandover();
-  document.getElementById('handoverResult').innerHTML='<div class="card" style="background:#d9f7e0">Đã bàn giao <b>'+handoverRecords[key].qty+' thùng</b> — Store '+key+' — cho <b>'+staff+'</b>. Bảng tổng hợp bên dưới đã tự cập nhật.</div>';
-  renderHandoverList();
-  renderHandoverSummary();
+  let detail=formatHandoverBatch(byKey);
+  let skipped=skippedKeys.length?('<br><span style="color:#d00">Chưa giao vì chưa tick kiện: '+skippedKeys.map(k=>{let pp=parseHandoverKey(k);return 'Store '+pp.store+' Dept '+(pp.dept||'Chưa rõ');}).join(', ')+'</span>'):'';
+  batch.codes.forEach(code=>handoverCheckedCodes.delete(code));
+  document.getElementById('handoverResult').innerHTML='<div class="card" style="background:#d9f7e0;margin:0">Đã bàn giao <b>'+totalNow+' thùng</b> cho <b>'+escapeHtml(staff)+'</b><br>'+detail+skipped+'<br><b>✓ Đã lưu chữ ký nhân viên.</b><div class="flex" style="margin-top:10px"><button class="btn2" onclick="goHandoverStep(4)">Xem tổng hợp</button><button class="btn" onclick="resetHandoverBatch()">Bàn giao đợt tiếp</button></div></div>';
+  currentSignature=null;
+  let nameEl=document.getElementById('handoverStaffName'), sapEl=document.getElementById('handoverStaffSap');
+  if(nameEl) nameEl.value='';
+  if(sapEl) sapEl.value='';
+  renderSignaturePreview();
+  renderHandover();
 }
-function printHandover(){renderHandoverSummary();window.print();}
+function printHandover(){
+  renderHandoverSummary();
+  document.body.classList.add('printing-handover');
+  setTimeout(()=>{window.print();setTimeout(()=>document.body.classList.remove('printing-handover'),2000);},50);
+}
 let closeInfo={arrive:'',depart:'',seal:'',note:''};
 try{let ci=JSON.parse(localStorage.getItem('rdc_v11_close')||'{}');if(ci) closeInfo=ci;}catch(e){}
 function saveClose(){
