@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DỰ ÁN NHẬN HÀNG RDC v11 - Quét theo QTY</title>
+<script>
+// Nạp XLSX từ nhiều CDN, tự thử lại nếu 1 cái bị chặn (SharePoint / Zalo hay chặn CDN lạ)
+const XLSX_URLS=[
+ 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
+ 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',
+ 'https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js'
+];
+function loadScript(url){return new Promise((res,rej)=>{let s=document.createElement('script');s.src=url;s.onload=()=>res(true);s.onerror=()=>rej(new Error(url));document.head.appendChild(s);});}
+async function ensureXLSX(){
+  if(window.XLSX) return true;
+  for(let u of XLSX_URLS){try{await loadScript(u);if(window.XLSX) return true;}catch(e){}}
+  return !!window.XLSX;
+}
+</script>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,Arial;background:#fff5f8;color:#222}
+header{background:#C0005C;color:#fff;padding:14px 16px}header h1{margin:0;font-size:20px}header p{margin:4px 0 0;opacity:.9;font-size:13px}
+.tabs{display:flex;gap:6px;padding:10px 12px;background:#fff;position:sticky;top:0;z-index:5;overflow-x:auto}
+.tabs button{border:1px solid #C0005C;background:#fff;color:#C0005C;padding:9px 12px;border-radius:999px;white-space:nowrap;cursor:pointer;font-weight:700}
+.tabs button.active{background:#C0005C;color:#fff}
+.wrap{padding:12px;max-width:1100px;margin:auto}
+.card{background:#fff;border:1px solid #f0c2d4;border-radius:12px;padding:14px;margin-bottom:12px;box-shadow:0 2px 8px rgba(192,0,92,.08)}
+label{font-weight:700;font-size:13px}input,select{width:100%;padding:10px;border:1px solid #ddd;border-radius:8px;margin:6px 0 10px;font-size:15px}
+.btn{background:#C0005C;color:#fff;border:0;padding:12px 16px;border-radius:10px;font-weight:800;cursor:pointer;width:100%;font-size:15px}
+.btn2{background:#fff;color:#C0005C;border:1px solid #C0005C;padding:10px;border-radius:10px;font-weight:700;cursor:pointer}
+.kpi{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}.kpi div{background:#fff5f8;border:1px solid #f0c2d4;border-radius:10px;padding:10px;text-align:center}.kpi b{font-size:22px;color:#C0005C;display:block}.kpi span{font-size:12px}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{border:1px solid #eee;padding:8px;text-align:left}th{background:#C0005C;color:#fff}
+.badge{display:inline-block;padding:3px 8px;border-radius:999px;font-size:12px;font-weight:700}.ok{background:#d9f7e0}.warn{background:#ffe9b0}.bad{background:#ffd6d6}
+video{width:100%;border-radius:12px;background:#000;max-height:340px}
+.small{font-size:12px;color:#666}.flex{display:flex;gap:8px}.flex>*{flex:1}
+</style></head>
+<body>
+<header><h1>DỰ ÁN NHẬN HÀNG RDC v11 — Quét theo QTY</h1><p>1 mã = nhiều thùng vật lý. Tổng phải nhận = SUM(CTN QTY). Ví dụ: CTN101720052957587 QTY 2 = 2 thùng, 24 cái.</p></header>
+<div class="tabs">
+<button class="active" onclick="show('nap',this)">1. Nạp File</button>
+<button onclick="show('quet',this)">2. Quét Tem</button>
+<button onclick="show('doichieu',this)">3. Đối Chiếu</button>
+<button onclick="show('bangiao',this)">4. Bàn Giao</button>
+<button onclick="show('chot',this)">5. Chốt RDC</button>
+</div>
+<div class="wrap">
+<!-- NAP -->
+<div id="nap">
+<div class="card" style="background:#fff3cd;border-color:#ffcc00"><b>⚠ Mở file đúng cách:</b> Tải file HTML này về máy → Mở bằng Chrome. <b>Đừng mở qua Xem trước SharePoint / OneDrive</b> (nó chặn script nên báo lỗi XLSX is not defined).</div>
+<div class="card"><h3 style="margin:0 0 8px">Thông tin chuyến</h3>
+<div class="flex"><div><label>Ngày giao</label><input id="tripDate" type="date" value="2026-12-12"></div><div><label>Container</label><input id="tripCont" placeholder="51D38221"></div></div>
+<div class="flex"><div><label>Seal</label><input id="tripSeal" placeholder="59138DPT"></div><div><label>Tài xế / Xe</label><input id="tripDriver" placeholder="Tên tài xế - Biển số"></div></div>
+<label>Chọn file DI / LM / HSD (.xlsx) — chọn nhiều file 1 lần</label>
+<input id="files" type="file" multiple accept=".xlsx,.xls,.csv">
+<button class="btn" onclick="loadFiles()">Lưu thông tin chuyến</button>
+<p class="small">App đọc TẤT CẢ sheet. Dedup theo mã CTN: QTY lấy MAX, PCS chỉ cộng khi CTN + mã hàng chưa gặp. File Summary (không có mã CTN) không nạp được, phải nạp file DI/LM.</p>
+<div id="napResult"></div></div>
+
+</div>
+
+<!-- QUET - Máy quét liên tục kiểu máy scan điện thoại -->
+<div id="quet" style="display:none">
+<style>
+#scanBox{position:relative;background:#000;border-radius:12px;overflow:hidden;min-height:240px}
+#reader{width:100%;min-height:240px;background:#000}
+#reader video{width:100%!important;height:auto!important;object-fit:cover}
+#scanOverlay{position:absolute;inset:0;pointer-events:none;display:flex;align-items:center;justify-content:center}
+#scanFrame{position:relative;width:82%;height:140px;border:2px solid #C0005C;border-radius:10px}
+#scanFrame:before,#scanFrame:after{content:'';position:absolute;width:28px;height:28px;border:4px solid #fff;border-radius:4px}
+#scanFrame:before{top:-4px;left:-4px;border-right:0;border-bottom:0}
+#scanFrame:after{bottom:-4px;right:-4px;border-left:0;border-top:0}
+#scanLaser{position:absolute;left:4px;right:4px;height:3px;background:#ff2d55;box-shadow:0 0 12px #ff2d55;animation:laserMove 1.6s ease-in-out infinite alternate}
+@keyframes laserMove{from{top:6px}to{top:128px}}
+#scanHint{position:absolute;bottom:10px;left:0;right:0;text-align:center;color:#fff;font-size:13px;font-weight:700;text-shadow:0 1px 4px #000}
+#lastScan{transition:background .3s}
+#lastScan.flash{background:#d9f7e0!important;border-color:#0a8a4a!important}
+</style>
+<div class="card"><div class="kpi"><div><b id="kpiExpected">0</b><span>Phải nhận (SUM QTY)</span></div><div><b id="kpiScanned">0</b><span>Đã quét</span></div><div><b id="kpiMissing">0</b><span>Còn thiếu</span></div></div>
+<p id="scanMsg" class="small">Bấm <b>Bật máy quét liên tục</b> rồi đưa camera qua từng tem. App tự đọc, kêu <b>bíp</b>, tự cộng — không cần bấm OK.</p>
+<div class="card" style="background:#fff3cd;border-color:#ffcc00;margin:0"><b>⚠ Bro đang mở qua content://media nên máy quét liên tục bị Chrome chặn.</b> Đây là chặn của trình duyệt, không phải lỗi app. Muốn quét như máy scan thật (lia qua là tự quét): lấy link <b>https</b> trong 30 giây — mở <b>app.netlify.com/drop</b> trên máy tính → kéo file HTML này vào → copy link https nó cho → gửi link qua Zalo cho team → mở link đó trên điện thoại là quét liên tục được. Chỉ cần cấp quyền Camera 1 lần đầu.<br><span class="small">Trong lúc chưa có link https, dùng chế độ <b>Quét nhanh bằng Camera máy</b> bên dưới — vẫn 1 chạm / 1 tem, không cần nhập tay.</span></div>
+<div id="scanBox">
+<div id="reader"></div>
+<video id="cam" playsinline muted style="display:none;width:100%"></video>
+<div id="scanOverlay"><div id="scanFrame"><div id="scanLaser"></div></div><div id="scanHint">Đưa tem vào khung — giữ 1 giây</div></div>
+</div>
+<div id="lastScan" class="card" style="margin-top:10px;background:#f8f8f8">Chưa quét mã nào — đưa camera qua tem.</div>
+<button class="btn" style="margin-top:8px;background:#d35400" onclick="undoLastScan()">↩ TRỪ 1 LẦN VỪA QUÉT — QUÉT TRÙNG</button>
+<p class="small">Bấm ngay khi vừa lỡ quét trùng 1 kiện. Nó chỉ trừ đúng mã vừa quét, không trừ mã khác.</p>
+<div class="card" style="background:#fff3cd;border-color:#ffcc00;margin-top:10px"><b>Sửa khi phát hiện trùng muộn (không phải vừa quét):</b><br>
+<span class="small">Nhập 6 số cuối của mã bị trùng rồi bấm <b>Trừ 1</b>. VD: mã QTY 1 mà quét 2 lần → Thừa 1 → bấm Trừ 1 là về Đủ. Mã QTY 2 mà lỡ quét cùng 1 thùng 2 lần → đang hiện 2/2 Đủ nhưng thực tế mới có 1 thùng → bấm Trừ 1 là về 1/2 Thiếu, rồi quét thùng thứ 2 thật.</span>
+<div class="flex" style="margin-top:8px"><input id="fix6" placeholder="VD: 957587" maxlength="20" inputmode="text"><button class="btn" style="background:#d35400" onclick="fixBy6()">− Trừ 1</button></div>
+<div class="flex" style="margin-top:8px"><button class="btn2" onclick="(()=>{let v=document.getElementById('fix6').value.trim().toUpperCase();let c=cartons.find(x=>x.ctn===v)||cartons.find(x=>x.ctn.endsWith(v));if(c) adjustScan(c.ctn,'zero');else alert('Nhập mã trước');})()">Về 0 (quét nhầm mã)</button><button class="btn2" onclick="(()=>{let v=document.getElementById('fix6').value.trim().toUpperCase();let c=cartons.find(x=>x.ctn===v)||cartons.find(x=>x.ctn.endsWith(v));if(c) adjustScan(c.ctn,'toQty');else alert('Nhập mã trước');})()">Đặt = QTY (bỏ phần Thừa)</button></div></div>
+<p id="scanStatus" class="small">Máy quét: <b>Đang tắt</b></p>
+<div class="flex" style="margin-top:8px"><button class="btn" onclick="startScanContinuous()">📷 Bật máy quét liên tục</button><button class="btn2" onclick="stopScanContinuous()">Tắt máy quét</button></div>
+<div class="card" style="background:#e8f7ff;border-color:#2a9df4;margin-top:10px"><b>✅ Bản này quét toàn màn hình — không cần khớp khung chính xác nữa.</b><br>
+<span id="scanOrientLabel">Chỉ cần để <b>toàn bộ mã vạch nằm trong màn hình camera</b>, cách <b>15-25cm</b>, giữ yên <b>1 giây</b>.</span><br>
+<button class="btn" style="margin-top:8px;background:#2a9df4" onclick="toggleScanOrientation()">🔄 Đổi hướng dẫn khung DỌC / NGANG (chỉ đổi khung hiển thị)</button>
+<p class="small" style="margin:6px 0 0">Bản cũ có 2 khung chồng nhau (khung trắng của thư viện + khung hồng của app) nên căn theo khung hồng là lệch, không đọc được. Bản này đã bỏ khung cắt đó, dùng cùng engine với nút chụp ảnh — chụp ảnh đọc được thì quét liên tục cũng đọc được. Tránh để mã bị cắt đầu/cuối, mờ, chói nilon.</p></div>
+<input type="file" id="photoInput" accept="image/*" capture="environment" style="display:none">
+<div class="card" style="background:#fff5f8;margin-top:10px"><b>Chế độ dùng ngay khi bị chặn quyền (content://media):</b><br>
+<label style="font-weight:400;display:block"><input type="checkbox" id="photoLoop" checked style="width:auto"> <b>Quét liên tục bằng chụp ảnh</b> — chụp xong 1 tem, tự mở camera cho tem tiếp theo</label>
+<button class="btn" style="margin-top:10px;background:#0a8a4a;font-size:18px;padding:16px" onclick="startPhotoScanContinuous()">📸 QUÉT TEM TIẾP THEO — 1 chạm / 1 tem</button>
+<button class="btn2" style="margin-top:8px;width:100%" onclick="stopPhotoScanContinuous()">Dừng quét bằng chụp ảnh</button>
+<p class="small">Cách dùng: Bấm nút xanh → Camera máy mở → chụp tem → app tự đọc + kêu bíp + tự mở camera cho tem tiếp theo. Không cần nhập tay, không cần bấm OK.</p></div>
+<button class="btn2" style="margin-top:10px;width:100%" onclick="document.getElementById('photoInput').click()">📸 Chụp 1 ảnh lẻ (không liên tục)</button>
+<p class="small">Nếu mở qua <b>content://media</b> mà Chrome chặn camera trực tiếp, dùng nút chụp ảnh này — nó mở app Camera của máy, không cần cấp quyền trình duyệt.</p>
+<canvas id="canvas" style="display:none"></canvas>
+<label style="margin-top:12px;display:block">Hoặc nhập tay 6 số cuối của mã thùng (sau 2 lần chụp lỗi)</label>
+<div class="flex"><input id="manual6" placeholder="VD: 957587" maxlength="6" inputmode="numeric"><button class="btn" onclick="manualScan()">Quét tay</button></div>
+<p class="small">Mã QTY 2 phải quét 2 lần mới đủ: 1/2 → 2/2 Đủ. Quét lần 3 tính là Thừa. Quét liên tục tự chống trùng 1,5 giây — đưa tem ra rồi đưa lại để quét thùng thứ 2.</p>
+</div>
+<div class="card"><h3 style="margin:0 0 8px">Mã chưa đủ / Thừa</h3><div id="scanList"></div></div>
+</div>
+
+<!-- DOI CHIEU -->
+<div id="doichieu" style="display:none"><div class="card"><h3 style="margin:0 0 8px">Đối chiếu theo Store + Dept (theo QTY)</h3><div id="reconTable"></div><button class="btn" onclick="exportCSV()">Tải CSV đối chiếu</button></div></div>
+
+<!-- BAN GIAO - Đúng kiểu V10, chạy theo QTY (sáng giờ) -->
+<div id="bangiao" style="display:none">
+<div class="card"><h3 style="margin:0 0 8px">Bàn giao ngành hàng</h3>
+<div class="card" style="background:#fff3cd;border-color:#ffcc00;padding:10px;margin:8px 0">⚠ <b>Dept có 2 Store khác nhau: Store 1017, Store 5881.</b> App đã tách riêng từng Store. Bạn đang ở Store nào thì chỉ tick kiện của Store đó, không tick nhầm Store kia.</div>
+<p class="small">Đã tách riêng theo <b>Store + Dept</b>. Cùng mã Dept nhưng khác Store (ví dụ Store 1017 và Store 5881) sẽ hiện thành 2 dòng riêng, không gộp chung, tick nhận nhầm / bàn giao nhầm. Chọn đúng Store - Dept, tick kiện đã quét đủ, nhập Nhân viên nhận, bấm Xác nhận bàn giao.</p>
+<label>Chọn Store - Dept (đã tách riêng theo Store)</label>
+<select id="handoverDeptSelect" onchange="onHandoverDeptChange()"></select>
+<label>Tên người nhận ngành hàng - Mã Sap</label>
+<input id="handoverStaff" placeholder="VD: Nhân viên ngành hàng - Mã Sap">
+<p id="handoverNow" class="small" style="font-weight:700"></p>
+<div id="handoverList"></div>
+<div class="flex" style="margin-top:10px"><button class="btn2" onclick="selectAll()">✔ Chọn hết</button><button class="btn2" onclick="deselectAll()">☐ Bỏ chọn hết</button></div>
+<button class="btn" style="background:#0a8a4a;margin-top:10px" onclick="confirmHandover()">Xác nhận bàn giao Dept này</button>
+<button class="btn" style="background:#0b5ed7;margin-top:10px" onclick="printHandover()">🖨 In bảng tổng hợp bàn giao - Tất cả Dept (1 tờ)</button>
+<div id="handoverResult" style="margin-top:10px"></div>
+</div>
+<div class="card"><h3 style="margin:0 0 8px">Bảng tổng hợp bàn giao - tự cập nhật sau mỗi lần xác nhận</h3><div id="handoverSignTable"></div><p class="small">Bảng này tự cập nhật sau mỗi lần bấm Xác nhận bàn giao Dept này. In 1 tờ cho tất cả Dept ký.</p></div>
+</div>
+
+<!-- CHOT RDC - Đúng kiểu V10, liên kết QTY -->
+<div id="chot" style="display:none">
+<div class="card"><h3 style="margin:0 0 8px">Chốt RDC</h3>
+<div class="flex"><div><label>Giờ xe đến</label><input id="closeArrive" placeholder="VD: 08:15" oninput="saveClose()"></div><div><label>Giờ xe rời</label><input id="closeDepart" placeholder="VD: 10:30" oninput="saveClose()"></div><div><label>Seal thực tế</label><input id="closeSeal" placeholder="VD: 58078DPT" oninput="saveClose()"></div></div>
+<label>Ghi chú chốt chuyến</label>
+<textarea id="closeNote" placeholder="VD: Thiếu 2 kiện LM64197, thừa 1 kiện FOC..." oninput="saveClose()" style="width:100%;padding:10px;border:1px solid #ddd;border-radius:8px;margin:6px 0 10px;font-size:15px;min-height:80px"></textarea>
+<div class="flex"><button class="btn" style="background:#0b5ed7" onclick="exportCloseCSV()">Xuất file khiếu nại RDC (CSV)</button><button class="btn" onclick="copyCloseMail()">Copy nội dung mail RDC</button><button class="btn2" onclick="printClose()">In biên bản</button></div>
+<div id="closeSummary" style="margin-top:12px"></div>
+</div>
+<div class="card"><h3 style="margin:0 0 8px">Chi tiết thiếu / thừa để khiếu nại RDC (theo QTY)</h3><div id="closeTable"></div><p class="small">Thiếu = SUM(QTY - Đã quét). Thừa = SUM(MAX(0, Đã quét - QTY)). Bảng này lấy từ tab Quét Tem + Đối Chiếu, không nhập tay.</p></div>
+<div class="card"><h3 style="margin:0 0 8px">Đối chiếu bàn giao trước khi chốt</h3><div id="closeHandover"></div></div>
+</div>
+</div>
+<script>
+let cartons=[]; // {ctn,dept,store,qty,pcs,scanned}
+let scanHistory=[]; // lưu thứ tự các mã vừa quét để Trừ khi quét trùng
+let seenPCS=new Set();
+function show(id,btn){document.querySelectorAll('.wrap > div').forEach(d=>d.style.display='none');document.getElementById(id).style.display='block';document.querySelectorAll('.tabs button').forEach(b=>b.classList.remove('active'));btn.classList.add('active');if(id==='doichieu')renderRecon();if(id==='bangiao')renderHandover();if(id==='chot')renderClose();if(id==='quet')renderScan();}
+function storeOf(ctn){let m=ctn.match(/^(?:CTN|TT|CR)(\d{4})/);return m?m[1]:'';}
+function deptOfRow(row){if(row[3]!=null && /^\d{3,4}$/.test(String(row[3]).trim()))return String(row[3]).trim();return '';}
+function parseQtyPcs(row,ctnIdx){
+  let nums=[];
+  for(let i=ctnIdx+1;i<row.length;i++){let c=row[i];if(c==null)continue;let s=String(c).trim();if(/^\d+$/.test(s) && s.length<=4){nums.push(parseInt(s,10));}}
+  // nums: [QTY, PCS] hoặc [PCS] hoặc []
+  if(nums.length>=2)return {qty:nums[0],pcs:nums[1]};
+  if(nums.length===1)return {qty:1,pcs:nums[0]};
+  return {qty:1,pcs:0};
+}
+function itemKey(row,ctn){ // để dedup PCS: CTN + mã hàng (các ô dài sau CTN)
+  let parts=[];
+  for(let i=0;i<row.length;i++){let c=row[i];if(c==null)continue;let s=String(c).trim();if(/^\d{6,}$/.test(s))parts.push(s);}
+  return ctn+'|'+parts.slice(0,3).join('-');
+}
+async function loadFiles(){
+  let ok=await ensureXLSX();
+  if(!ok){alert('Không tải được thư viện đọc Excel (mạng / SharePoint chặn CDN).\nCách mở đúng: Bấm Tải xuống file HTML về máy, mở bằng Chrome (không mở qua xem trước SharePoint / OneDrive), bật mạng rồi bấm Lưu lại.');return;}
+  try{
+  let files=document.getElementById('files').files;
+  if(!files.length){alert('Chọn file DI/LM trước');return;}
+  cartons=[];seenPCS=new Set();
+  let map=new Map();
+  for(let f of files){
+    let buf=await f.arrayBuffer();
+    let wb=XLSX.read(buf,{type:'array'});
+    for(let sn of wb.SheetNames){
+      let ws=wb.Sheets[sn];
+      let rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:null});
+      for(let row of rows){
+        if(!row||!row.length)continue;
+        let ctn=null,ctnIdx=-1;
+        for(let i=0;i<row.length;i++){let c=row[i];if(c!=null && /^(CTN|TT|CR)\d{10,}$/.test(String(c).trim())){ctn=String(c).trim();ctnIdx=i;break;}}
+        if(!ctn)continue;
+        let dept=deptOfRow(row);
+        let qp=parseQtyPcs(row,ctnIdx);
+        let key=itemKey(row,ctn);
+        if(!map.has(ctn)){
+          map.set(ctn,{ctn,dept,store:storeOf(ctn),qty:qp.qty,pcs:0,scanned:0});
+          if(!seenPCS.has(key)){seenPCS.add(key);map.get(ctn).pcs+=qp.pcs;}
+        }else{
+          let ex=map.get(ctn);
+          if(!ex.dept&&dept)ex.dept=dept;
+          if(qp.qty>ex.qty)ex.qty=qp.qty;
+          if(!seenPCS.has(key)){seenPCS.add(key);ex.pcs+=qp.pcs;}
+        }
+      }
+    }
+  }
+  cartons=[...map.values()];
+  localStorage.setItem('rdc_v11',JSON.stringify(cartons));
+  let totalQty=cartons.reduce((s,c)=>s+c.qty,0);
+  let multi=cartons.filter(c=>c.qty>1);
+  document.getElementById('napResult').innerHTML='<div class="kpi"><div><b>'+totalQty+'</b><span>Phải nhận (SUM QTY)</span></div><div><b>'+cartons.length+'</b><span>Số mã</span></div><div><b>'+multi.length+'</b><span>Mã QTY&gt;1</span></div></div><p class="small">Thùng thêm do QTY: '+(totalQty-cartons.length)+' thùng. Đã lưu. Qua tab Quét Tem.</p>';
+
+  renderScan();
+  }catch(e){alert('Lỗi đọc file: '+e.message+'\nThử tải file HTML về máy, mở bằng Chrome rồi nạp lại.');}
+}
+function totals(){let exp=cartons.reduce((s,c)=>s+c.qty,0);let sc=cartons.reduce((s,c)=>s+Math.min(c.scanned,c.qty),0);let ex=cartons.reduce((s,c)=>s+Math.max(0,c.scanned-c.qty),0);return {exp,sc,miss:exp-sc,ex};}
+function renderScan(){
+  let t=totals();
+  document.getElementById('kpiExpected').textContent=t.exp;
+  document.getElementById('kpiScanned').textContent=t.sc;
+  document.getElementById('kpiMissing').textContent=t.miss;
+  let list=cartons.filter(c=>c.scanned<c.qty||c.scanned>c.qty).slice(0,100);
+  document.getElementById('scanList').innerHTML=list.length?'<table><tr><th>Mã</th><th>Dept</th><th>QTY</th><th>Đã quét</th><th>Trạng thái</th><th>Sửa</th></tr>'+list.map(c=>'<tr><td>'+c.ctn+'</td><td>'+c.dept+'</td><td>'+c.qty+'</td><td>'+c.scanned+'</td><td>'+(c.scanned<c.qty?'<span class="badge warn">Thiếu '+(c.qty-c.scanned)+'</span>':'<span class="badge bad">Thừa '+(c.scanned-c.qty)+'</span>')+'</td><td><button class="btn2" style="padding:6px 10px" onclick="adjustScan(\''+c.ctn+'\',\'minus\')">− Trừ 1</button></td></tr>').join('')+'</table>':'<p class="small">Tất cả mã đã đủ QTY.</p>';
+}
+function beepScan(){
+  try{let ctx=new (window.AudioContext||window.webkitAudioContext)();let o=ctx.createOscillator();let g=ctx.createGain();o.connect(g);g.connect(ctx.destination);o.type='sine';o.frequency.value=1800;g.gain.value=0.25;o.start();o.stop(ctx.currentTime+0.12);}catch(e){}
+  try{if(navigator.vibrate) navigator.vibrate(80);}catch(e){}
+}
+function doScan(code){
+  code=String(code).trim().toUpperCase();
+  let found=null;
+  if(code.length===6){let cand=cartons.filter(c=>c.ctn.endsWith(code));if(cand.length===1)found=cand[0];else if(cand.length>1){document.getElementById('scanMsg').textContent='Có '+cand.length+' mã cùng 6 số cuối, quét mã đầy đủ hoặc chọn trong danh sách: '+cand.map(c=>c.ctn).join(', ');return;}else{found=null;}}
+  else{found=cartons.find(c=>c.ctn===code);}
+  if(!found){document.getElementById('scanMsg').textContent='Mã '+code+' ngoài file — tính là Thừa.';return;}
+  found.scanned+=1;
+  scanHistory.push(found.ctn); if(scanHistory.length>200) scanHistory.shift();
+  localStorage.setItem('rdc_v11',JSON.stringify(cartons));
+  let st=found.scanned<found.qty?('Thiếu '+(found.qty-found.scanned)):found.scanned===found.qty?'Đủ':'Thừa '+(found.scanned-found.qty);
+  document.getElementById('scanMsg').textContent='Đã quét '+found.ctn+' — '+found.scanned+'/'+found.qty+' — '+st;
+  let lastEl=document.getElementById('lastScan');
+  if(lastEl){lastEl.innerHTML='✅ <b>Vừa quét: '+found.ctn+'</b><br>Đã quét <b>'+found.scanned+'/'+found.qty+'</b> — '+st+' — Dept '+found.dept+' — Store '+found.store + (found.scanned<found.qty?'<br><span style="color:#d00">Mã này còn thiếu '+(found.qty-found.scanned)+' thùng — đưa lại tem để quét tiếp.</span>':'<br>Đủ rồi, đưa tem tiếp theo.');lastEl.classList.remove('flash');void lastEl.offsetWidth;lastEl.classList.add('flash');}
+  beepScan();
+  renderScan();
+}
+function undoLastScan(){
+  if(!scanHistory.length){document.getElementById('scanMsg').textContent='Chưa có lần quét nào để trừ.';return;}
+  let ctn=scanHistory.pop();
+  let c=cartons.find(x=>x.ctn===ctn);
+  if(!c){document.getElementById('scanMsg').textContent='Không tìm thấy mã vừa quét.';return;}
+  c.scanned=Math.max(0,c.scanned-1);
+  localStorage.setItem('rdc_v11',JSON.stringify(cartons));
+  let st=c.scanned<c.qty?('Thiếu '+(c.qty-c.scanned)):c.scanned===c.qty?'Đủ':'Thừa '+(c.scanned-c.qty);
+  document.getElementById('scanMsg').textContent='Đã trừ 1 lần quét trùng: '+ctn+' — còn '+c.scanned+'/'+c.qty+' — '+st;
+  let lastEl=document.getElementById('lastScan');
+  if(lastEl) lastEl.innerHTML='↩ <b>Đã trừ: '+ctn+'</b><br>Còn <b>'+c.scanned+'/'+c.qty+'</b> — '+st+' — Dept '+c.dept+' — Store '+c.store;
+  renderScan();
+}
+function adjustScan(ctn, mode){
+  let c=cartons.find(x=>x.ctn===ctn);
+  if(!c) return;
+  if(mode==='minus') c.scanned=Math.max(0,c.scanned-1);
+  if(mode==='zero') c.scanned=0;
+  if(mode==='toQty') c.scanned=c.qty;
+  // Nếu trừ thì cũng bỏ 1 lần khỏi lịch sử nếu có
+  if(mode==='minus'){ let i=scanHistory.lastIndexOf(ctn); if(i>=0) scanHistory.splice(i,1); }
+  localStorage.setItem('rdc_v11',JSON.stringify(cartons));
+  let st=c.scanned<c.qty?('Thiếu '+(c.qty-c.scanned)):c.scanned===c.qty?'Đủ':'Thừa '+(c.scanned-c.qty);
+  document.getElementById('scanMsg').textContent='Đã sửa '+ctn+' — còn '+c.scanned+'/'+c.qty+' — '+st;
+  renderScan();
+}
+function fixBy6(){
+  let v=document.getElementById('fix6').value.trim().toUpperCase();
+  if(!v){alert('Nhập 6 số cuối hoặc mã đầy đủ');return;}
+  let c = cartons.find(x=>x.ctn===v) || cartons.find(x=>x.ctn.endsWith(v));
+  if(!c){alert('Không tìm thấy mã '+v+' trong file đã nạp');return;}
+  // Mặc định khi phát hiện quét trùng: trừ 1
+  adjustScan(c.ctn,'minus');
+  document.getElementById('fix6').value='';
+}
+function manualScan(){let v=document.getElementById('manual6').value.trim();if(v.length!==6){alert('Nhập đúng 6 số cuối');return;}doScan(v);document.getElementById('manual6').value='';}
+let stream=null;
+let html5Scanner=null, scanning=false, scanFallbackTimer=null, lastScanCode='', lastScanTime=0;
+let scanOrient='ngang';
+function toggleScanOrientation(){
+  scanOrient = (scanOrient==='ngang' ? 'doc' : 'ngang');
+  let lb=document.getElementById('scanOrientLabel');
+  if(lb) lb.innerHTML='Chỉ cần để <b>toàn bộ mã vạch nằm trong màn hình camera</b> — tem đang <b>'+(scanOrient==='doc'?'DỌC':'NGANG')+'</b>, cách <b>15-25cm</b>, giữ yên <b>1 giây</b>.';
+  let fr=document.getElementById('scanFrame');
+  if(fr){ fr.style.width = scanOrient==='doc' ? '160px' : '300px'; fr.style.height = scanOrient==='doc' ? '300px' : '170px'; }
+  document.getElementById('scanMsg').textContent='Đã đổi hướng dẫn khung thành '+(scanOrient==='doc'?'DỌC':'NGANG')+'. Máy quét vẫn chạy, không cần bật lại.';
+}
+const HTML5QR_URLS=[
+ 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js',
+ 'https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js',
+ 'https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js'
+];
+async function ensureHtml5Qrcode(){
+  if(window.Html5Qrcode) return true;
+  for(let u of HTML5QR_URLS){try{await loadScript(u);if(window.Html5Qrcode) return true;}catch(e){}}
+  return !!window.Html5Qrcode;
+}
+function onBarcodeDetected(code){
+  code=String(code||'').trim().toUpperCase(); if(!code) return;
+  let now=Date.now();
+  // Chống trùng: cùng 1 mã trong 1,5s chỉ tính 1 lần (do camera đọc liên tục). Khác mã thì quét ngay.
+  if(code===lastScanCode && now-lastScanTime<1500) return;
+  lastScanCode=code; lastScanTime=now;
+  doScan(code);
+}
+// Giữ tên cũ để nút cũ (nếu có) vẫn chạy -> chuyển sang máy quét liên tục
+async function startCam(){return startScanContinuous();}
+function stopCam(){return stopScanContinuous();}
+async function snap(){return startScanContinuous();}
+async function startScanContinuous(){
+  if(scanning){document.getElementById('scanMsg').textContent='Máy quét đang chạy — đưa camera qua tem.';return;}
+  let statusEl=document.getElementById('scanStatus');
+  if(statusEl) statusEl.innerHTML='Máy quét: <b>Đang bật...</b>';
+  // FIX LỖI VIDEO TRƯỚC: bỏ Html5Qrcode làm chính (nó có khung trắng riêng, lệch với khung hồng của app + đọc Code128 dày rất kém).
+  // Dùng BarcodeDetector — cùng engine với nút chụp ảnh (chụp ảnh đã đọc được CTN1017...). Quét TOÀN màn hình, không cắt theo qrbox.
+  if('BarcodeDetector' in window){
+    try{
+      stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080},focusMode:'continuous'}});
+      let video=document.getElementById('cam'); video.style.display='block'; video.srcObject=stream; await video.play();
+      let readerEl=document.getElementById('reader'); if(readerEl) readerEl.style.display='none';
+      scanning=true;
+      if(statusEl) statusEl.innerHTML='Máy quét: <b style="color:#0a8a4a">Đang quét liên tục — toàn màn hình (giống chụp ảnh)</b>';
+      document.getElementById('scanMsg').textContent='Đang quét liên tục. Chỉ cần để toàn bộ mã vạch trong màn hình, cách 15-25cm, giữ yên 1 giây, nghe bíp là đã cộng. Không cần khớp khung chính xác.';
+      let det=null;
+      try{ det=new BarcodeDetector({formats:['code_128','code_39','qr_code','ean_13','ean_8','upc_a','upc_e','code_93','codabar']}); }catch(e){ det=new BarcodeDetector({formats:['code_128','code_39','qr_code']}); }
+      let tick=0;
+      let rotCanvas=document.createElement('canvas'); let rotCtx=rotCanvas.getContext('2d',{willReadFrequently:true});
+      scanFallbackTimer=setInterval(async()=>{
+        if(!scanning) return;
+        tick++;
+        try{
+          let codes=await det.detect(video);
+          if(codes.length){ onBarcodeDetected(codes[0].rawValue); return; }
+        }catch(e){}
+        // Tem DỌC: thử thêm 1 khung xoay 90 độ mỗi 2 lần quét, để máy đọc được cả tem dán dọc lẫn ngang
+        if(tick%2===0){
+          try{
+            let vw=video.videoWidth, vh=video.videoHeight;
+            if(vw && vh){
+              rotCanvas.width=vh; rotCanvas.height=vw;
+              rotCtx.save(); rotCtx.translate(vh/2, vw/2); rotCtx.rotate(Math.PI/2); rotCtx.drawImage(video, -vw/2, -vh/2); rotCtx.restore();
+              let codes2=await det.detect(rotCanvas);
+              if(codes2.length) onBarcodeDetected(codes2[0].rawValue);
+            }
+          }catch(e){}
+        }
+      },180);
+      return;
+    }catch(err){
+      scanning=false;
+      if(stream){stream.getTracks().forEach(tr=>tr.stop()); stream=null;}
+      document.getElementById('scanMsg').textContent='Không mở được camera trực tiếp ('+(err&&err.message?err.message:'Permission denied')+'). Dùng nút Chụp ảnh bên dưới.';
+      if(statusEl) statusEl.innerHTML='Máy quét: <b style="color:#d00">Bị chặn quyền — dùng Chụp ảnh / nhập tay</b>';
+      return;
+    }
+  }
+  // Fallback cuối: máy không có BarcodeDetector mới dùng Html5Qrcode
+  let ok=await ensureHtml5Qrcode();
+  if(ok && window.Html5Qrcode){
+    try{
+      html5Scanner=new Html5Qrcode("reader");
+      let _qrbox = (scanOrient==='doc' ? {width:160,height:300} : {width:300,height:170});
+      let readerEl=document.getElementById('reader'); if(readerEl) readerEl.style.display='block';
+      await html5Scanner.start({facingMode:"environment"},{fps:20,qrbox:_qrbox,videoConstraints:{facingMode:"environment",width:{ideal:1920},height:{ideal:1080},focusMode:"continuous"},formatsToSupport:[Html5QrcodeSupportedFormats.CODE_128,Html5QrcodeSupportedFormats.CODE_39,Html5QrcodeSupportedFormats.EAN_13,Html5QrcodeSupportedFormats.EAN_8,Html5QrcodeSupportedFormats.UPC_A,Html5QrcodeSupportedFormats.UPC_E,Html5QrcodeSupportedFormats.QR_CODE]},
+        (decoded)=>{onBarcodeDetected(decoded);},
+        ()=>{});
+      scanning=true;
+      if(statusEl) statusEl.innerHTML='Máy quét: <b style="color:#0a8a4a">Đang quét liên tục (chế độ dự phòng)</b>';
+      document.getElementById('scanMsg').textContent='Đang quét liên tục (chế độ dự phòng). Để toàn bộ mã vạch gọn trong khung, cách 15-25cm, giữ yên 1 giây.';
+      return;
+    }catch(err){
+      scanning=false;
+      try{if(html5Scanner) await html5Scanner.clear();}catch(e){}
+      html5Scanner=null;
+      document.getElementById('scanMsg').textContent='Không mở được camera trực tiếp. Dùng nút Chụp ảnh bên dưới.';
+      if(statusEl) statusEl.innerHTML='Máy quét: <b style="color:#d00">Bị chặn quyền — dùng Chụp ảnh / nhập tay</b>';
+      return;
+    }
+  }
+  document.getElementById('scanMsg').textContent='Máy này không hỗ trợ đọc mã liên tục, dùng Chụp ảnh hoặc nhập tay.';
+}
+async function stopScanContinuous(){
+  scanning=false;
+  if(scanFallbackTimer){clearInterval(scanFallbackTimer);scanFallbackTimer=null;}
+  if(html5Scanner){try{await html5Scanner.stop();await html5Scanner.clear();}catch(e){} html5Scanner=null;}
+  if(stream){stream.getTracks().forEach(tr=>tr.stop());stream=null;}
+  let video=document.getElementById('cam'); if(video){video.srcObject=null; video.style.display='none';}
+  let readerEl=document.getElementById('reader'); if(readerEl) readerEl.style.display='block';
+  let statusEl=document.getElementById('scanStatus'); if(statusEl) statusEl.innerHTML='Máy quét: <b>Đang tắt</b>';
+  document.getElementById('scanMsg').textContent='Đã tắt máy quét.';
+}
+let photoScanning=false;
+function startPhotoScanContinuous(){
+  photoScanning=true;
+  document.getElementById('scanMsg').textContent='Chế độ quét nhanh bằng Camera máy: chụp 1 tem, app tự mở camera cho tem tiếp theo.';
+  let st=document.getElementById('scanStatus'); if(st) st.innerHTML='Máy quét: <b style="color:#0a8a4a">Đang quét bằng Camera máy — 1 chạm / 1 tem</b>';
+  document.getElementById('photoInput').click();
+}
+function stopPhotoScanContinuous(){
+  photoScanning=false;
+  let st=document.getElementById('scanStatus'); if(st) st.innerHTML='Máy quét: <b>Đang tắt</b>';
+  document.getElementById('scanMsg').textContent='Đã dừng quét bằng chụp ảnh.';
+}
+function reopenPhotoIfLooping(){
+  let loop=document.getElementById('photoLoop') ? document.getElementById('photoLoop').checked : true;
+  if(photoScanning && loop){ setTimeout(()=>{ if(photoScanning) document.getElementById('photoInput').click(); }, 900); }
+}
+document.getElementById('photoInput').addEventListener('change', async (ev)=>{
+  let file=ev.target.files && ev.target.files[0];
+  if(!file){ ev.target.value=''; return; }
+  document.getElementById('scanMsg').textContent='Đang đọc mã từ ảnh...';
+  let decoded='';
+  try{
+    if('BarcodeDetector' in window){
+      let bmp=await createImageBitmap(file);
+      let det=new BarcodeDetector({formats:['code_128','code_39','qr_code','ean_13','ean_8','upc_a']});
+      let codes=await det.detect(bmp);
+      if(codes.length) decoded=codes[0].rawValue;
+    }
+  }catch(e){}
+  ev.target.value='';
+  if(decoded){ onBarcodeDetected(decoded); reopenPhotoIfLooping(); return; }
+  document.getElementById('scanMsg').textContent='Không đọc được mã từ ảnh này, nhập tay 6 số cuối bên dưới (VD: 957587).';
+  reopenPhotoIfLooping();
+});
+function renderRecon(){
+  let by={};
+  for(let c of cartons){let k=c.store+' | Dept '+c.dept;if(!by[k])by[k]={exp:0,sc:0,ex:0};by[k].exp+=c.qty;by[k].sc+=Math.min(c.scanned,c.qty);by[k].ex+=Math.max(0,c.scanned-c.qty);}
+  let rows=Object.keys(by).sort().map(k=>{let b=by[k];return '<tr><td>'+k+'</td><td>'+b.exp+'</td><td>'+b.sc+'</td><td>'+(b.exp-b.sc)+'</td><td>'+b.ex+'</td></tr>';}).join('');
+  let t=totals();
+  document.getElementById('reconTable').innerHTML='<table><tr><th>Store | Dept</th><th>Phải nhận</th><th>Đã nhận</th><th>Thiếu</th><th>Thừa</th></tr>'+rows+'<tr><th>Tổng</th><th>'+t.exp+'</th><th>'+t.sc+'</th><th>'+t.miss+'</th><th>'+t.ex+'</th></tr></table>';
+}
+let handoverRecords={};
+try{let h=JSON.parse(localStorage.getItem('rdc_v11_handover')||'{}');handoverRecords=h;}catch(e){}
+function saveHandover(){localStorage.setItem('rdc_v11_handover',JSON.stringify(handoverRecords));}
+function handoverGroups(){
+  let by={};
+  for(let c of cartons){let k=c.store+' | Dept '+c.dept;if(!by[k])by[k]=[];by[k].push(c);}
+  return by;
+}
+function handoverKeyFromSelect(){let sel=document.getElementById('handoverDeptSelect');return sel?sel.value:'';}
+function renderHandover(){
+  let by=handoverGroups();
+  let keys=Object.keys(by).sort();
+  let sel=document.getElementById('handoverDeptSelect');
+  let prev=sel?sel.value:'';
+  if(sel){
+    sel.innerHTML=keys.map(k=>{
+      let exp=by[k].reduce((s,c)=>s+c.qty,0);
+      let parts=k.split(' | Dept ');
+      return '<option value="'+k+'">Store '+parts[0]+' - Dept '+parts[1]+' ('+exp+' kiện)</option>';
+    }).join('') || '<option value="">Chưa nạp file</option>';
+    if(prev && keys.includes(prev)) sel.value=prev;
+  }
+  renderHandoverList();
+  renderHandoverSummary();
+}
+function onHandoverDeptChange(){renderHandoverList();}
+function renderHandoverList(){
+  let by=handoverGroups();
+  let key=handoverKeyFromSelect();
+  let list=by[key]||[];
+  let exp=list.reduce((s,c)=>s+c.qty,0);
+  let rec=handoverRecords[key];
+  let nowEl=document.getElementById('handoverNow');
+  if(nowEl){
+    if(!key) nowEl.textContent='';
+    else nowEl.textContent='Đang bàn giao: Store '+key+' - '+exp+' kiện (SUM QTY). Mã kiện bắt đầu là '+key.split(' | ')[0]+' - chỉ tick kiện của Store này.' + (rec?' Đã giao '+rec.qty+' thùng cho '+rec.staff+'.':'');
+  }
+  if(!list.length){document.getElementById('handoverList').innerHTML='<p class="small">Chưa nạp file / chưa chọn Dept.</p>';return;}
+  let html='<table><tr><th>Tick</th><th>Store</th><th>Mã kiện</th><th>Tên / PCS</th><th>Trạng thái</th></tr>';
+  for(let c of list){
+    let isReady=c.scanned>=c.qty;
+    let handed = rec && rec.codes && rec.codes.includes(c.ctn);
+    let dis=isReady?'':'disabled';
+    let style=isReady?'':'opacity:.45';
+    let st='';
+    if(!isReady) st='Chưa quét đủ<br><b>'+c.scanned+'/'+c.qty+'</b> - CHƯA ĐỦ, khóa';
+    else if(handed) st='Đủ '+c.scanned+'/'+c.qty+'<br><span class="badge ok">Đã bàn giao</span>';
+    else st='Đủ '+c.scanned+'/'+c.qty+'<br>Chưa bàn giao';
+    html+='<tr style="'+style+'"><td><input type="checkbox" data-ctn="'+c.ctn+'" '+dis+'></td><td><span class="badge" style="background:#ffe0ec;color:#C0005C">'+c.store+'</span><br><span class="small">Store '+c.store+'</span></td><td><b>'+c.ctn+'</b><br><span class="small">QTY '+c.qty+' thùng</span></td><td>'+(c.pcs||0)+' PCS</td><td>'+st+'</td></tr>';
+  }
+  html+='</table>';
+  document.getElementById('handoverList').innerHTML=html;
+}
+function renderHandoverSummary(){
+  let by=handoverGroups();
+  let keys=Object.keys(by).sort();
+  let totalExp=0, totalHanded=0;
+  let html='<table><tr><th>Store</th><th>Dept</th><th>Tổng kiện</th><th>Hiện trạng</th><th>Nhân viên nhận</th><th>Kí tên</th></tr>';
+  for(let k of keys){
+    let list=by[k];
+    let exp=list.reduce((s,c)=>s+c.qty,0);
+    let rec=handoverRecords[k]||{staff:'',qty:0};
+    let miss=exp-rec.qty;
+    totalExp+=exp; totalHanded+=rec.qty;
+    let parts=k.split(' | Dept ');
+    let status = miss<=0 ? '<span class="badge ok">Đã giao đủ</span>' : '<span style="color:#d00;font-weight:800">Thiếu<br>'+miss+'</span>';
+    let staffCell = rec.staff ? rec.staff+'<br><span class="small">Đã giao '+rec.qty+' thùng</span>' : 'Chưa bàn giao';
+    let signCell = rec.staff ? '___________' : 'Chưa có người nhận';
+    html+='<tr><td><b>Store '+parts[0]+'</b><br><span class="small">HA LONG</span></td><td><b>'+parts[1]+'</b></td><td><b>'+exp+'</b></td><td>'+status+'</td><td>'+staffCell+'</td><td>'+signCell+'</td></tr>';
+  }
+  html+='<tr><th>TỔNG</th><th>-</th><th>'+totalExp+'</th><th>Thiếu '+(totalExp-totalHanded)+'</th><th>-</th><th>-</th></tr></table>';
+  document.getElementById('handoverSignTable').innerHTML=html;
+}
+function selectAll(){document.querySelectorAll('#handoverList input[type=checkbox]:not(:disabled)').forEach(cb=>cb.checked=true);}
+function deselectAll(){document.querySelectorAll('#handoverList input[type=checkbox]').forEach(cb=>cb.checked=false);}
+function confirmHandover(){
+  let key=handoverKeyFromSelect();
+  if(!key){alert('Chọn Store - Dept trước');return;}
+  let staff=document.getElementById('handoverStaff').value.trim();
+  if(!staff){alert('Nhập Tên người nhận ngành hàng - Mã Sap trước khi xác nhận');return;}
+  let checked=[...document.querySelectorAll('#handoverList input[type=checkbox]:checked')];
+  if(!checked.length){alert('Chưa tick kiện nào trong Dept này');return;}
+  let totalQty=0, codes=[];
+  for(let cb of checked){let c=cartons.find(x=>x.ctn===cb.dataset.ctn);if(c){totalQty+=c.qty;codes.push(c.ctn);}}
+  // Cộng dồn nếu Dept này đã giao trước đó (giao 2 đợt) - giữ lại mã cũ + mã mới
+  let old=handoverRecords[key];
+  if(old){
+    let mergedCodes=[...new Set([...(old.codes||[]), ...codes])];
+    let mergedQty=0;
+    for(let code of mergedCodes){let cc=cartons.find(x=>x.ctn===code);if(cc)mergedQty+=cc.qty;}
+    handoverRecords[key]={staff:staff,qty:mergedQty,codes:mergedCodes,time:new Date().toLocaleString('vi-VN')};
+  } else {
+    handoverRecords[key]={staff:staff,qty:totalQty,codes:codes,time:new Date().toLocaleString('vi-VN')};
+  }
+  saveHandover();
+  document.getElementById('handoverResult').innerHTML='<div class="card" style="background:#d9f7e0">Đã bàn giao <b>'+handoverRecords[key].qty+' thùng</b> — Store '+key+' — cho <b>'+staff+'</b>. Bảng tổng hợp bên dưới đã tự cập nhật.</div>';
+  renderHandoverList();
+  renderHandoverSummary();
+}
+function printHandover(){renderHandoverSummary();window.print();}
+let closeInfo={arrive:'',depart:'',seal:'',note:''};
+try{let ci=JSON.parse(localStorage.getItem('rdc_v11_close')||'{}');if(ci) closeInfo=ci;}catch(e){}
+function saveClose(){
+  closeInfo={arrive:document.getElementById('closeArrive')?document.getElementById('closeArrive').value:'',depart:document.getElementById('closeDepart')?document.getElementById('closeDepart').value:'',seal:document.getElementById('closeSeal')?document.getElementById('closeSeal').value:'',note:document.getElementById('closeNote')?document.getElementById('closeNote').value:''};
+  localStorage.setItem('rdc_v11_close',JSON.stringify(closeInfo));
+  renderCloseSummaryOnly();
+}
+function closeTotals(){
+  let exp=0, sc=0, miss=0, ex=0;
+  for(let c of cartons){exp+=c.qty;sc+=Math.min(c.scanned,c.qty);miss+=Math.max(0,c.qty-c.scanned);ex+=Math.max(0,c.scanned-c.qty);}
+  return {exp:exp,sc:sc,miss:miss,ex:ex};
+}
+function tripInfo(){
+  let d=document.getElementById('tripDate')?document.getElementById('tripDate').value:'';
+  let cont=document.getElementById('tripCont')?document.getElementById('tripCont').value:'';
+  let seal0=document.getElementById('tripSeal')?document.getElementById('tripSeal').value:'';
+  let drv=document.getElementById('tripDriver')?document.getElementById('tripDriver').value:'';
+  return {date:d,cont:cont,seal0:seal0,drv:drv};
+}
+function renderCloseSummaryOnly(){
+  let tt=closeTotals(); let tr=tripInfo();
+  let sealReal=closeInfo.seal||tr.seal0||'-';
+  let el=document.getElementById('closeSummary');
+  if(el) el.innerHTML='<div class="card" style="background:#fff5f8;margin:0"><b>Tổng kết: Phải nhận '+tt.exp+' - Đã quét '+tt.sc+' - Thiếu '+tt.miss+' - Thừa '+tt.ex+'</b><br>Xe: '+(tr.drv||'-')+' - Seal: '+sealReal+' - Giờ đến: '+(closeInfo.arrive||'-')+' - Giờ rời: '+(closeInfo.depart||'-')+'<br><span class="small">Container: '+(tr.cont||'-')+' - Ngày: '+(tr.date||'-')+'</span></div>';
+}
+function renderClose(){
+  // Nạp lại giá trị đã lưu vào ô nhập (không mất khi đổi tab)
+  if(document.getElementById('closeArrive')) document.getElementById('closeArrive').value=closeInfo.arrive||'';
+  if(document.getElementById('closeDepart')) document.getElementById('closeDepart').value=closeInfo.depart||'';
+  if(document.getElementById('closeSeal')) document.getElementById('closeSeal').value=closeInfo.seal||'';
+  if(document.getElementById('closeNote')) document.getElementById('closeNote').value=closeInfo.note||'';
+  renderCloseSummaryOnly();
+  // Bảng thiếu/thừa theo Store+Dept (liên kết Quét Tem + Đối Chiếu)
+  let by={};
+  for(let c of cartons){let k=c.store+' | Dept '+c.dept;if(!by[k])by[k]={miss:0,ex:0};by[k].miss+=Math.max(0,c.qty-c.scanned);by[k].ex+=Math.max(0,c.scanned-c.qty);}
+  let keys=Object.keys(by).sort().filter(k=>by[k].miss>0||by[k].ex>0);
+  let rows=keys.map(k=>'<tr><td>'+k+'</td><td>'+by[k].miss+'</td><td>'+by[k].ex+'</td></tr>').join('');
+  document.getElementById('closeTable').innerHTML=rows?'<table><tr><th>Store | Dept</th><th>Thiếu</th><th>Thừa</th></tr>'+rows+'</table>':'<p class="small">Không thiếu / thừa thùng nào.</p>';
+  // Bảng bàn giao (liên kết tab Bàn Giao)
+  let hb=handoverGroups?handoverGroups():{};
+  let hkeys=Object.keys(hb).sort();
+  let hrows=hkeys.map(k=>{let exp=hb[k].reduce((s,c)=>s+c.qty,0);let rec=handoverRecords[k]||{staff:'',qty:0};return '<tr><td>'+k+'</td><td>'+exp+'</td><td>'+rec.qty+'</td><td>'+(exp-rec.qty)+'</td><td>'+(rec.staff||'Chưa bàn giao')+'</td></tr>';}).join('');
+  let hEl=document.getElementById('closeHandover');
+  if(hEl) hEl.innerHTML=hrows?'<table><tr><th>Store | Dept</th><th>Phải giao</th><th>Đã giao</th><th>Chưa giao</th><th>Người nhận - Mã SAP</th></tr>'+hrows+'</table>':'<p class="small">Chưa nạp file.</p>';
+}
+function buildCloseMailText(){
+  let tt=closeTotals(); let tr=tripInfo();
+  let sealReal=closeInfo.seal||tr.seal0||'-';
+  let lines=[];
+  lines.push('Kính gửi RDC,');
+  lines.push('AEON HA LONG chốt chuyến Cont '+(tr.cont||'-')+' ngày '+(tr.date||'-')+'.');
+  lines.push('Xe: '+(tr.drv||'-')+' - Seal thực tế: '+sealReal+' - Giờ xe đến: '+(closeInfo.arrive||'-')+' - Giờ xe rời: '+(closeInfo.depart||'-')+'.');
+  lines.push('Tổng kết (theo SUM QTY): Phải nhận '+tt.exp+' - Đã quét '+tt.sc+' - Thiếu '+tt.miss+' - Thừa '+tt.ex+'.');
+  lines.push('');
+  lines.push('Chi tiết thiếu / thừa theo Store + Dept:');
+  let by={};
+  for(let c of cartons){let k=c.store+' | Dept '+c.dept;if(!by[k])by[k]={miss:0,ex:0};by[k].miss+=Math.max(0,c.qty-c.scanned);by[k].ex+=Math.max(0,c.scanned-c.qty);}
+  for(let k of Object.keys(by).sort()){if(by[k].miss>0||by[k].ex>0) lines.push('- '+k+': Thiếu '+by[k].miss+', Thừa '+by[k].ex);}
+  lines.push('');
+  lines.push('Chi tiết mã thiếu / thừa:');
+  for(let c of cartons){let m=Math.max(0,c.qty-c.scanned), e=Math.max(0,c.scanned-c.qty);if(m>0||e>0) lines.push('- '+c.ctn+' (Store '+c.store+' Dept '+c.dept+', QTY '+c.qty+', Đã quét '+c.scanned+'): Thiếu '+m+', Thừa '+e);}
+  if(closeInfo.note){lines.push('');lines.push('Ghi chú: '+closeInfo.note);}
+  lines.push('');
+  lines.push('Nhờ RDC kiểm tra và phản hồi. Cảm ơn.');
+  return lines.join('\n');
+}
+function exportCloseCSV(){
+  let lines=['Store,Dept,CTN,QTY,Scanned,Missing,Excess'];
+  for(let c of cartons){let m=Math.max(0,c.qty-c.scanned), e=Math.max(0,c.scanned-c.qty);if(m>0||e>0) lines.push([c.store,c.dept,c.ctn,c.qty,c.scanned,m,e].join(','));}
+  if(lines.length===1){alert('Không có mã thiếu / thừa để khiếu nại');return;}
+  let blob=new Blob([lines.join('\n')],{type:'text/csv'});let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='khieu-nai-rdc-qty.csv';a.click();
+}
+async function copyCloseMail(){
+  let txt=buildCloseMailText();
+  try{await navigator.clipboard.writeText(txt);alert('Đã copy nội dung mail RDC. Dán vào mail là gửi được.');}
+  catch(e){let ta=document.createElement('textarea');ta.value=txt;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();alert('Đã copy nội dung mail RDC.');}
+}
+function printClose(){renderClose();window.print();}
+
+function exportCSV(){
+  let lines=['Store,Dept,CTN,ExpectedQty,ScannedQty,Missing,Excess'];
+  for(let c of cartons)lines.push([c.store,c.dept,c.ctn,c.qty,c.scanned,Math.max(0,c.qty-c.scanned),Math.max(0,c.scanned-c.qty)].join(','));
+  let blob=new Blob([lines.join('\n')],{type:'text/csv'});let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='doi-chieu-qty.csv';a.click();
+}
+// Load saved
+try{let saved=JSON.parse(localStorage.getItem('rdc_v11')||'[]');if(saved.length){cartons=saved;renderScan();}}catch(e){}
+</script></body></html>
